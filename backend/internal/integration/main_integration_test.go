@@ -19,6 +19,7 @@ import (
 	paperHttp "github.com/paperstacks.io/paperstacks/internal/paper/http"
 	"github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	stackApplication "github.com/paperstacks.io/paperstacks/internal/stack/application"
+	stackHttp "github.com/paperstacks.io/paperstacks/internal/stack/http"
 	stackMemory "github.com/paperstacks.io/paperstacks/internal/stack/repository/memory"
 	userApplication "github.com/paperstacks.io/paperstacks/internal/user/application"
 	userHttp "github.com/paperstacks.io/paperstacks/internal/user/http"
@@ -58,6 +59,7 @@ func startApplication(t *testing.T) testApplication {
 		t.Fatal(err)
 	}
 	paperHttp.AddPaperRoute(api, logger, paperService, sessionService)
+	stackHttp.AddStackRoute(api, logger, stackService, sessionService)
 	userHttp.AddUserRoute(api, logger, userService, stackService, sessionService)
 	root.Handle("/api/", http.StripPrefix("/api", api))
 
