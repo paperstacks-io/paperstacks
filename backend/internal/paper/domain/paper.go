@@ -51,6 +51,12 @@ type Paper struct {
 
 	// Metadata contains detailed bibliographic metadata for the publication.
 	Metadata Metadata
+
+	// CreatedAt records when the paper record was initially created.
+	CreatedAt time.Time
+
+	// UpdatedAt records when the paper record was last modified.
+	UpdatedAt time.Time
 }
 
 func (p Paper) Normalize() Paper {

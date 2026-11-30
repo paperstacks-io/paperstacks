@@ -72,6 +72,8 @@ type PaperResponse struct {
 	Type                       paperDomain.PublicationType `json:"type"`
 	PDFStorageKey              string                      `json:"pdf_storage_key"`
 	Metadata                   MetadataResponse            `json:"metadata"`
+	CreatedAt                  time.Time                   `json:"created_at"`
+	UpdatedAt                  time.Time                   `json:"updated_at"`
 }
 
 type PublicationDate struct {
@@ -241,6 +243,8 @@ func NewPaperResponse(p paperDomain.Paper) PaperResponse {
 		Type:                       p.Type,
 		PDFStorageKey:              p.PDFStorageKey,
 		Metadata:                   NewMetadataResponse(p.Metadata),
+		CreatedAt:                  p.CreatedAt,
+		UpdatedAt:                  p.UpdatedAt,
 	}
 }
 

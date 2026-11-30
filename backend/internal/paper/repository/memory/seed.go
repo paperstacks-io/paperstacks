@@ -1,13 +1,17 @@
 package memory
 
-import "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+import (
+	"time"
+
+	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+)
 
 func SeedData() []domain.Paper {
 	return seedData()
 }
 
 func seedData() []domain.Paper {
-	return []domain.Paper{
+	papers := []domain.Paper{
 		{UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290", DOI: "10.48550/ARXIV.1709.08439", Title: "Agile Software Development Methods: Review and Analysis", TitleShort: "Agile Software Development Methods", Authors: []domain.Author{{NameFirst: "Pekka", NameLast: "Abrahamsson"}, {NameFirst: "Outi", NameLast: "Salo"}, {NameFirst: "Jussi", NameLast: "Ronkainen"}, {NameFirst: "Juhani", NameLast: "Warsta"}}, PublicationDate: domain.Date{Year: 2017}, PublicationStatus: "preprint", PublicationStatusTimestamp: "2017-01-01T00:00:00Z", Keywords: []string{"FOS: Computer and information sciences", "Software Engineering (cs.SE)"}, PDFStorageKey: "", Metadata: domain.Metadata{Publisher: "arXiv", References: []string{"https://arxiv.org/abs/1709.08439"}, DataSource: "references.bib"}},
 		{UUID: "0f324174-926b-585d-b121-3a1e3f7fee0b", DOI: "10.1109/52.28121", Title: "Software Inspections: An Effective Verification Process", TitleShort: "Software Inspections", Authors: []domain.Author{{NameFirst: "A.F.", NameLast: "Ackerman"}, {NameFirst: "L.S.", NameLast: "Buchwald"}, {NameFirst: "F.H.", NameLast: "Lewski"}}, PublicationDate: domain.Date{Year: 1989}, PublicationStatus: "published", PublicationStatusTimestamp: "1989-05-01T00:00:00Z", Type: domain.PublicationTypeJournalArticle, PDFStorageKey: "", Metadata: domain.Metadata{JournalTitle: "IEEE Software", Pages: "31--36", Volume: "6", Issue: "3", References: []string{"http://ieeexplore.ieee.org/document/28121/"}, DataSource: "references.bib"}},
 		{UUID: "fee26da6-4f03-5665-905e-27bfc1815803", DOI: "10.1111/ijmr.12102", Title: "Shades of Grey: Guidelines for Working with the Grey Literature in Systematic Reviews for Management and Organizational Studies: Shades of Grey", TitleShort: "Shades of Grey", Authors: []domain.Author{{NameFirst: "Richard", NameMiddle: "J.", NameLast: "Adams"}, {NameFirst: "Palie", NameLast: "Smart"}, {NameFirst: "Anne", NameMiddle: "Sigismund", NameLast: "Huff"}}, PublicationDate: domain.Date{Year: 2017}, PublicationStatus: "published", PublicationStatusTimestamp: "2017-10-01T00:00:00Z", Type: domain.PublicationTypeJournalArticle, PDFStorageKey: "", Metadata: domain.Metadata{JournalTitle: "International Journal of Management Reviews", Pages: "432--454", Volume: "19", Issue: "4", References: []string{"https://onlinelibrary.wiley.com/doi/10.1111/ijmr.12102"}, DataSource: "references.bib"}},
@@ -347,4 +351,11 @@ func seedData() []domain.Paper {
 		{UUID: "ff009eca-a483-5d53-bd55-e5d278714460", DOI: "10.1145/3239372.3239403", Title: "Visualizations of Evolving Graphical Models in the Context of Model Review", Authors: []domain.Author{{NameFirst: "Florian", NameLast: "Zoubek"}, {NameFirst: "Philip", NameLast: "Langer"}, {NameFirst: "Tanja", NameLast: "Mayerhofer"}}, PublicationDate: domain.Date{Year: 2018}, PublicationStatus: "published", PublicationStatusTimestamp: "2018-10-14T00:00:00Z", Type: domain.PublicationTypeConferenceArticle, PDFStorageKey: "", Metadata: domain.Metadata{Publisher: "ACM", BookTitle: "Proceedings of the 21th ACM/IEEE International Conference on Model Driven Engineering Languages and Systems", Pages: "381--391", ISBN: []string{"978-1-4503-4949-9"}, References: []string{"https://dl.acm.org/doi/10.1145/3239372.3239403"}, DataSource: "references.bib"}},
 		{UUID: "67132cd6-3213-4b49-ac5e-0d3ffb030a85", DOI: "10.1002/stvr.70024", Title: "When GUI-Based Testing of Web Applications Meets Code Review", Authors: []domain.Author{{NameFirst: "Andreas", NameLast: "Bauer"}, {NameFirst: "Tomas", NameLast: "Helmfridsson"}, {NameFirst: "Emil", NameLast: "Alégroth"}, {NameFirst: "Georg-Daniel", NameLast: "Schwarz"}}, PublicationDate: domain.Date{Year: 2026, Month: 8}, Abstract: "Code review is a well-established practice to ensure code quality, identify potential bugs, promote knowledge sharing and maintain coding standards within a team or organization. This study aims to investigate the specific practices, challenges and information needs encountered when reviewing GUI-based test artefacts for web applications, which remain poorly understood. We conducted a qualitative interview study with 14 software testing professionals from six different companies to explore the distinct aspects of reviewing GUI-based test artefacts. We identified four practices, six challenges and four information needs related to reviewing GUI-based test artefacts. The foremost challenge is the validation of GUI-based tests under review. Furthermore, challenges concerning levels of abstraction and test robustness were not addressed in related studies. Additionally, participants proposed six potential improvements for tools and practices to better support the code review process. Notably, the absence of standardized practices and the need to run tests locally were common themes across participants. The code review process for GUI-based test artefacts differs from that of production code, highlighting the need for practices and tools tailored specifically to the unique demands of GUI-based testing.", Type: domain.PublicationTypeJournalArticle, Metadata: domain.Metadata{JournalTitle: "Software Testing, Verification and Reliability", JournalAbbrev: "STVR", Pages: "e70024", Volume: "36", Issue: "5", ISSN: []string{"0960-0833", "1099-1689"}, References: []string{"https://onlinelibrary.wiley.com/doi/10.1002/stvr.70024"}}},
 	}
+
+	seededAt := time.Date(2026, time.January, 20, 11, 32, 0, 0, time.UTC)
+	for i := range papers {
+		papers[i].CreatedAt = seededAt
+		papers[i].UpdatedAt = seededAt
+	}
+	return papers
 }

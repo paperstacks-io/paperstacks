@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	paperHttp "github.com/paperstacks.io/paperstacks/internal/paper/http"
+	stackHttp "github.com/paperstacks.io/paperstacks/internal/stack/http"
 )
 
 func TestIntegrationSearchPapersQueryParams(t *testing.T) {
@@ -231,6 +232,44 @@ func TestIntegrationGetPaperByUUID(t *testing.T) {
 	}
 }
 
+func TestIntegrationStackPaperTimestamps(t *testing.T) {
+	app := startApplication(t)
+	const stackUUID = "9e1a819a-24ab-47b6-be29-92b49325e4c2"
+	const paperUUID = "0f324174-926b-585d-b121-3a1e3f7fee0b"
+	endpoint := app.baseURL + "/api/papers/" + paperUUID
+	resp := app.doGetRequest(t, endpoint)
+	defer resp.Body.Close()
+	assertStatusCodeFatal(t, resp, http.StatusOK)
+	var original paperHttp.PaperResponse
+	decodeJSON(t, resp, &original)
+
+	resp = app.doPutRequest(t, endpoint, paperHttp.PaperRequest{
+		UUID: paperUUID, DOI: original.DOI, Title: original.Title, Type: original.Type,
+	})
+	defer resp.Body.Close()
+	assertStatusCodeFatal(t, resp, http.StatusNoContent)
+
+	resp = app.doGetRequest(t, app.baseURL+"/api/stacks?sortBy=name")
+	defer resp.Body.Close()
+	assertStatusCodeFatal(t, resp, http.StatusOK)
+	var stacks []stackHttp.StackResponse
+	decodeJSON(t, resp, &stacks)
+	for _, stack := range stacks {
+		if stack.UUID != stackUUID {
+			continue
+		}
+		for _, paper := range stack.Papers {
+			if paper.UUID == paperUUID {
+				if original.CreatedAt.IsZero() || !paper.CreatedAt.Equal(original.CreatedAt) || !paper.UpdatedAt.After(original.UpdatedAt) {
+					t.Fatalf("stack paper timestamps = %v, %v; original = %v, %v", paper.CreatedAt, paper.UpdatedAt, original.CreatedAt, original.UpdatedAt)
+				}
+				return
+			}
+		}
+	}
+	t.Fatalf("paper %s missing from stack %s", paperUUID, stackUUID)
+}
+
 func TestIntegrationDeletePaper(t *testing.T) {
 	app := startApplication(t)
 
@@ -276,6 +315,9 @@ func TestIntegrationSavePaper(t *testing.T) {
 	decodeJSON(t, resp, &created)
 	if created.UUID == "" {
 		t.Fatal("expected UUID to be not empty")
+	}
+	if created.CreatedAt.IsZero() || !created.UpdatedAt.Equal(created.CreatedAt) {
+		t.Fatalf("created timestamps = %v, %v", created.CreatedAt, created.UpdatedAt)
 	}
 
 	if created.PublicationDate != paper.PublicationDate {

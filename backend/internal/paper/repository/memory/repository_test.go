@@ -13,15 +13,22 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository()
 	paper := domain.Paper{UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
-	if _, err := repo.Save(ctx, paper); err != nil {
+	want, err := repo.Save(ctx, paper)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if want.CreatedAt.IsZero() || !want.UpdatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("saved timestamps = %v, %v", want.CreatedAt, want.UpdatedAt)
 	}
 	if err := repo.AttachPDF(ctx, paper.UUID, "pdf/test.pdf"); err != nil {
 		t.Fatal(err)
 	}
-	want := paper
 	want.PDFStorageKey = "pdf/test.pdf"
 	got, err := repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("attaching PDF did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after attach = %#v, %v; want %#v", got, err, want)
 	}
@@ -32,11 +39,19 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	}
 	want.Title = paper.Title
 	got, err = repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("editing paper did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after stale edit = %#v, %v; want %#v", got, err, want)
 	}
 	if err := repo.DetachPDF(ctx, paper.UUID); err != nil {
 		t.Fatal(err)
+	}
+	detached, err := repo.GetByUUID(ctx, paper.UUID)
+	if err != nil || !detached.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("detaching PDF did not advance UpdatedAt: %v, %v", detached.UpdatedAt, err)
 	}
 	// A stale edit must not restore a removed attachment either.
 	if err := repo.Update(ctx, paper.UUID, got); err != nil {
@@ -44,6 +59,10 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	}
 	want.PDFStorageKey = ""
 	got, err = repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(detached.UpdatedAt) {
+		t.Fatalf("stale edit did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after remove and stale edit = %#v, %v; want %#v", got, err, want)
 	}

@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	"time"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 )
@@ -20,6 +22,8 @@ type paperDAO struct {
 	Abstract          pgtype.Text
 	Keywords          []string
 	PDFStorageKey     pgtype.Text
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 func (d paperDAO) domain() domain.Paper {
@@ -35,6 +39,8 @@ func (d paperDAO) domain() domain.Paper {
 		Abstract:                   d.Abstract.String,
 		Keywords:                   d.Keywords,
 		PDFStorageKey:              d.PDFStorageKey.String,
+		CreatedAt:                  d.CreatedAt.UTC(),
+		UpdatedAt:                  d.UpdatedAt.UTC(),
 	}
 }
 

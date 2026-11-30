@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 )
@@ -67,6 +68,8 @@ func (r *Repository) Save(_ context.Context, paper domain.Paper) (domain.Paper, 
 		}
 	}
 
+	paper.CreatedAt = time.Now().UTC()
+	paper.UpdatedAt = paper.CreatedAt
 	r.data = append(r.data, paper)
 	return paper, nil
 }
@@ -78,6 +81,8 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 	for i, item := range r.data {
 		if item.UUID == uuid {
 			paper.PDFStorageKey = item.PDFStorageKey
+			paper.CreatedAt = item.CreatedAt
+			paper.UpdatedAt = time.Now().UTC()
 			r.data[i] = paper
 			return nil
 		}
@@ -93,6 +98,7 @@ func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string
 	for i, item := range r.data {
 		if item.UUID == uuid {
 			r.data[i].PDFStorageKey = storageKey
+			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
 		}
 	}

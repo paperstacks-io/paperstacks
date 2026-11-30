@@ -145,7 +145,8 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := paperMemory.NewRepository()
 	const uuid = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
-	if _, err := repo.Save(ctx, domain.Paper{UUID: uuid, DOI: "10.1000/test", Title: "Original"}); err != nil {
+	saved, err := repo.Save(ctx, domain.Paper{UUID: uuid, DOI: "10.1000/test", Title: "Original"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	edited := domain.Paper{
@@ -163,6 +164,8 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	}
 	edited.PDFStorageKey = key
 	got, err := repo.GetByUUID(ctx, uuid)
+	edited.CreatedAt = saved.CreatedAt
+	edited.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, edited) {
 		t.Fatalf("paper after upload = %#v, %v; want %#v", got, err, edited)
 	}
@@ -171,6 +174,7 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	}
 	edited.PDFStorageKey = ""
 	got, err = repo.GetByUUID(ctx, uuid)
+	edited.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, edited) {
 		t.Fatalf("paper after removal = %#v, %v; want %#v", got, err, edited)
 	}
@@ -257,7 +261,9 @@ func TestDeletePDF(t *testing.T) {
 			repo := paperMemory.NewRepository()
 			original := domain.Paper{UUID: uuid, Title: "Keep title", PDFStorageKey: tc.key}
 			if !tc.missingPaper {
-				if _, err := repo.Save(ctx, original); err != nil {
+				var err error
+				original, err = repo.Save(ctx, original)
+				if err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -283,10 +289,13 @@ func TestDeletePDF(t *testing.T) {
 			}
 			if !tc.missingPaper {
 				want := original
+				got, err := repo.GetByUUID(ctx, uuid)
 				if tc.wantErr == nil {
 					want.PDFStorageKey = ""
+					if tc.key != "" {
+						want.UpdatedAt = got.UpdatedAt
+					}
 				}
-				got, err := repo.GetByUUID(ctx, uuid)
 				if err != nil || !reflect.DeepEqual(got, want) {
 					t.Fatalf("paper after deletion = %#v, %v; want %#v", got, err, want)
 				}
