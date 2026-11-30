@@ -9,14 +9,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"uuid"
 
-	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	doiDomain "github.com/paperstacks.io/paperstacks/internal/doi/domain"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	stackApp "github.com/paperstacks.io/paperstacks/internal/stack/application"
-	stackDomain "github.com/paperstacks.io/paperstacks/internal/stack/domain"
 )
 
 func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template, paperService *paperApp.PaperService, stackService *stackApp.StackService) http.Handler {
@@ -27,32 +24,11 @@ func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template
 			}
 		}
 		ctx := r.Context()
-		session, _ := commonauth.SessionFromContext(ctx)
 
-		stackID, stackIDErr := uuid.Parse(r.PathValue("stackUUID"))
-		paperID, paperIDErr := uuid.Parse(r.PathValue("paperUUID"))
-		if stackIDErr != nil || paperIDErr != nil {
-			fail(http.StatusBadRequest, "Invalid stack or paper identifier.")
-			return
-		}
-		stack, err := stackService.GetByUUID(ctx, stackID.String())
-		if errors.Is(err, stackDomain.ErrStackNotFound) {
-			fail(http.StatusNotFound, "The stack could not be found.")
-			return
-		}
+		stackUUID := r.PathValue("stackUUID")
+		paperBeforeChange, err := paperService.GetByUUID(ctx, r.PathValue("paperUUID"))
 		if err != nil {
-			logger.Error("load stack for paper metadata update", "error", err)
-			fail(http.StatusInternalServerError, "The stack could not be loaded.")
-			return
-		}
-		if stack.Owner.ExternalID != session.UserID {
-			fail(http.StatusForbidden, "Only the stack owner can edit its paper metadata.")
-			return
-		}
-		paperUUID := paperID.String()
-		index := slices.IndexFunc(stack.Papers, func(paper paperDomain.Paper) bool { return paper.UUID == paperUUID })
-		if index < 0 {
-			fail(http.StatusNotFound, "The paper does not belong to this stack.")
+			fail(http.StatusBadRequest, "Unable to get paper before update")
 			return
 		}
 
@@ -61,15 +37,15 @@ func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template
 			fail(http.StatusBadRequest, "The paper metadata form could not be read.")
 			return
 		}
-		paper, err := bindPaperMetadataForm(stack.Papers[index], r.PostForm)
+		paper, err := bindPaperMetadataForm(paperBeforeChange, r.PostForm)
 		if err != nil {
 			fail(http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		switch err := paperService.Update(ctx, paperUUID, paper); {
+		switch err := paperService.Update(ctx, paperBeforeChange.UUID, paper); {
 		case err == nil:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if err := tmpl.ExecuteTemplate(w, "stacks/partials/paper-metadata", paperInfoData{Paper: paper, StackUUID: stack.UUID}); err != nil {
+			if err := tmpl.ExecuteTemplate(w, "stacks/partials/paper-metadata", paperInfoData{Paper: paper, StackUUID: stackUUID}); err != nil {
 				logger.Error("render saved paper metadata", "error", err)
 			}
 		case errors.Is(err, paperDomain.ErrPaperAlreadyExists):
@@ -79,7 +55,7 @@ func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template
 		case errors.Is(err, paperDomain.ErrInvalidPaper):
 			fail(http.StatusUnprocessableEntity, "The paper metadata is invalid.")
 		default:
-			logger.Error("save paper metadata", "paperUUID", paperUUID, "error", err)
+			logger.Error("save paper metadata", "paperUUID", paperBeforeChange.UUID, "error", err)
 			fail(http.StatusInternalServerError, "Paper metadata could not be saved. Please try again.")
 		}
 	})
@@ -99,10 +75,10 @@ func bindPaperMetadataForm(paper paperDomain.Paper, form url.Values) (paperDomai
 		}
 	}
 	if paper.Title == "" {
-		return paperDomain.Paper{}, errors.New("Enter a title")
+		return paperDomain.Paper{}, errors.New("enter a title")
 	}
 	if !doiDomain.IsValid(paper.DOI) {
-		return paperDomain.Paper{}, errors.New("Enter a valid DOI")
+		return paperDomain.Paper{}, errors.New("enter a valid DOI")
 	}
 	if form.Has("publication_date") {
 		date, err := parsePaperMetadataDate(strings.TrimSpace(form.Get("publication_date")))
@@ -114,7 +90,7 @@ func bindPaperMetadataForm(paper paperDomain.Paper, form url.Values) (paperDomai
 
 	first, middle, last := form["nameFirst"], form["nameMiddle"], form["nameLast"]
 	if len(first) != len(paper.Authors) || len(middle) != len(first) || len(last) != len(first) {
-		return paperDomain.Paper{}, errors.New("The author fields do not match this paper. Reopen the editor and try again")
+		return paperDomain.Paper{}, errors.New("author fields do not match this paper. Reopen the editor and try again")
 	}
 	// PaperService normalizes slices in place. Keep the stored paper untouched until the update succeeds.
 	paper.Authors = slices.Clone(paper.Authors)
