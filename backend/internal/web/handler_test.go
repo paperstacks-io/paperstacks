@@ -382,7 +382,8 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 		},
 	}
 	repo := paperMemory.NewRepository()
-	if _, err := repo.Save(t.Context(), paper); err != nil {
+	stored, err := repo.Save(t.Context(), paper)
+	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
@@ -418,6 +419,7 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 			}
 			if tt.editing {
 				for _, input := range []string{
+					`hx-patch="` + metadataURL + `"`,
 					`name="nameFirst" value="Ada"`,
 					`name="nameMiddle" value="Byron"`,
 					`name="nameLast" value="Lovelace"`,
@@ -428,6 +430,11 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 					if !strings.Contains(body, input) {
 						t.Errorf("edit response missing %s", input)
 					}
+				}
+			} else {
+				want := stored.CreatedAt.Local().Format("2006-01-02 15:04")
+				if strings.Count(body, ">"+want+"</time>") != 2 {
+					t.Errorf("expected two local timestamps of %q, got %s", want, body)
 				}
 			}
 		})
@@ -683,7 +690,7 @@ func testWebTemplate(t *testing.T) *template.Template {
 		t.Fatalf("list templates: %v", err)
 	}
 
-	tmpl, err := template.ParseFS(content, templateFiles...)
+	tmpl, err := template.New("").Funcs(webTemplateFuncs).ParseFS(content, templateFiles...)
 	if err != nil {
 		t.Fatalf("parse templates: %v", err)
 	}

@@ -7,22 +7,38 @@
   <div class="card-body gap-4 wrap-anywhere">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 id="paper-metadata-heading" class="card-title">Paper metadata</h2>
-      <button
-        type="button"
-        class="btn btn-sm"
-        hx-target="closest #paper-metadata"
-        hx-swap="outerHTML"
-        hx-disable="this"
-        hx-get="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
-      >
-        Cancel
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button id="paper-metadata-save" type="submit" form="paper-metadata-form" class="btn btn-sm btn-primary" hidden>
+          Save
+        </button>
+        <button
+          id="paper-metadata-cancel"
+          type="button"
+          class="btn btn-sm"
+          hx-target="closest #paper-metadata"
+          hx-swap="outerHTML"
+          hx-disable="this"
+          hx-get="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
 
-    <form id="paper-metadata-form" class="space-y-4" onsubmit="event.preventDefault()">
-      <div role="alert" class="alert alert-warning">
-        <span>Saving changes is not implemented yet! </span>
-      </div>
+    <form
+      id="paper-metadata-form"
+      class="space-y-4"
+      hx-patch="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
+      hx-target="closest #paper-metadata"
+      hx-swap="outerHTML"
+      hx-disable="#paper-metadata-save, #paper-metadata-cancel, findAll input, findAll textarea"
+      oninput="
+        const fields = Array.from(this.querySelectorAll('input, textarea'))
+        const dirty = fields.some((field) => field.value !== field.defaultValue)
+        this.elements.namedItem('paper-metadata-save').hidden = !dirty
+      "
+      onsubmit="event.preventDefault()"
+    >
       <fieldset class="fieldset gap-3 [&_label]:grid [&_label]:gap-1">
         <legend class="fieldset-legend">Paper details</legend>
         <label>
@@ -66,7 +82,7 @@
         <p id="paper-publication-date-hint" class="text-base-content/70">Use YYYY, YYYY-MM, or YYYY-MM-DD.</p>
         <label>
           DOI
-          <input name="doi" class="input input-sm w-full" value="{{ .DOI }}" spellcheck="false" />
+          <input name="doi" class="input input-sm w-full" value="{{ .DOI }}" spellcheck="false" required />
         </label>
       </fieldset>
 

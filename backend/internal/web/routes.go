@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"time"
+	_ "time/tzdata" // Support TZ on runtime images without system timezone data.
 
 	"github.com/paperstacks.io/paperstacks/internal/common/config"
 	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
@@ -21,6 +23,12 @@ import (
 
 //go:embed assets/* all:templates
 var content embed.FS
+
+var webTemplateFuncs = template.FuncMap{
+	"localTime": func(t time.Time) string {
+		return t.Local().Format("2006-01-02 15:04")
+	},
+}
 
 func AddRoute(
 	mux *http.ServeMux,
@@ -36,7 +44,7 @@ func AddRoute(
 		return err
 	}
 
-	tmpl := template.Must(template.ParseFS(content, templateFiles...))
+	tmpl := template.Must(template.New("").Funcs(webTemplateFuncs).ParseFS(content, templateFiles...))
 
 	assets, err := fs.Sub(content, "assets")
 	if err != nil {
@@ -85,6 +93,7 @@ func AddRoute(
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-info")))
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata")))
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata/edit", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata-edit")))
+	mux.Handle(http.MethodPatch+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", defaultMiddle(handleStackPaperMetadataSubmit(logger, tmpl, paperService, stackService)))
 	mux.Handle(http.MethodPut+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperUploadPDF(logger, tmpl, paperService, stackService)))
 	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperRemove(logger, tmpl, stackService)))
 	mux.Handle(http.MethodGet+" /stacks/stats", authenticated(handleStacksStatsByOwner(logger, tmpl, stackService)))
