@@ -76,6 +76,11 @@
               list.lastElementChild.querySelector('[name=nameFirst]').focus()
             "
           >
+            <svg
+              data-src="https://unpkg.com/heroicons/24/outline/plus-circle.svg"
+              class="size-4"
+              aria-hidden="true"
+            ></svg>
             Add author
           </button>
         </fieldset>
@@ -144,37 +149,36 @@
   </div>
 </section>
 {{ end }} {{ define "stacks/partials/paper-metadata-author" }}
-<div
-  class="grid gap-2 rounded-box border border-base-content/15 p-3 @min-[19rem]:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)]"
-  role="group"
-  aria-label="{{ if . }}Author {{ .FullName }}{{ else }}New author{{ end }}"
->
-  <label>
+<div class="join w-full items-end">
+  <label class="min-w-0 flex-1">
     First name
-    <input class="input input-sm w-full" name="nameFirst" value="{{ .NameFirst }}" />
+    <input class="input input-sm join-item min-w-0 w-full" name="nameFirst" value="{{ .NameFirst }}" />
   </label>
-  <label>
+  <label class="min-w-0 flex-1">
     Middle name
-    <input class="input input-sm w-full" name="nameMiddle" value="{{ .NameMiddle }}" />
+    <input class="input input-sm join-item min-w-0 w-full" name="nameMiddle" value="{{ .NameMiddle }}" />
   </label>
-  <label>
+  <label class="min-w-0 flex-1">
     Last name
-    <input class="input input-sm w-full" name="nameLast" value="{{ .NameLast }}" />
+    <input class="input input-sm join-item min-w-0 w-full" name="nameLast" value="{{ .NameLast }}" />
   </label>
-  <button
-    type="button"
-    class="btn btn-sm justify-self-end @min-[19rem]:col-span-full"
-    onclick="
-      const row = this.closest('[data-author-row]')
-      const nextRow = row.nextElementSibling || row.previousElementSibling
-      const form = this.form
-      row.remove()
-      form.dispatchEvent(new Event('input'))
-      const nextControl = nextRow?.querySelector('button') || form.querySelector('[data-add-author]')
-      nextControl.focus()
-    "
-  >
-    Remove author
-  </button>
+  <div class="tooltip tooltip-end shrink-0" data-tip="Remove author">
+    <button
+      type="button"
+      class="btn btn-error btn-ghost btn-sm btn-square join-item"
+      aria-label="Remove author"
+      onclick="
+        const row = this.closest('[data-author-row]')
+        const nextRow = row.nextElementSibling || row.previousElementSibling
+        const form = this.form
+        row.remove()
+        form.dispatchEvent(new Event('input'))
+        const nextControl = nextRow?.querySelector('button') || form.querySelector('[data-add-author]')
+        nextControl.focus()
+      "
+    >
+      <svg data-src="https://unpkg.com/heroicons/24/outline/minus-circle.svg" class="size-4" aria-hidden="true"></svg>
+    </button>
+  </div>
 </div>
 {{ end }}
