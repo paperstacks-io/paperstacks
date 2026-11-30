@@ -12,6 +12,7 @@
           Save
         </button>
         <button
+          id="paper-metadata-cancel"
           type="button"
           class="btn btn-sm"
           hx-target="closest #paper-metadata"
@@ -27,6 +28,10 @@
     <form
       id="paper-metadata-form"
       class="space-y-4"
+      hx-patch="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
+      hx-target="closest #paper-metadata"
+      hx-swap="outerHTML"
+      hx-disable="#paper-metadata-save, #paper-metadata-cancel, findAll input, findAll textarea"
       oninput="
         const fields = Array.from(this.querySelectorAll('input, textarea'))
         const dirty = fields.some((field) => field.value !== field.defaultValue)
@@ -34,9 +39,6 @@
       "
       onsubmit="event.preventDefault()"
     >
-      <div role="alert" class="alert alert-warning">
-        <span>Saving changes is not implemented yet! </span>
-      </div>
       <fieldset class="fieldset gap-3 [&_label]:grid [&_label]:gap-1">
         <legend class="fieldset-legend">Paper details</legend>
         <label>
@@ -80,7 +82,7 @@
         <p id="paper-publication-date-hint" class="text-base-content/70">Use YYYY, YYYY-MM, or YYYY-MM-DD.</p>
         <label>
           DOI
-          <input name="doi" class="input input-sm w-full" value="{{ .DOI }}" spellcheck="false" />
+          <input name="doi" class="input input-sm w-full" value="{{ .DOI }}" spellcheck="false" required />
         </label>
       </fieldset>
 

@@ -85,6 +85,7 @@ func AddRoute(
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-info")))
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata")))
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata/edit", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata-edit")))
+	mux.Handle(http.MethodPatch+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", defaultMiddle(handleStackPaperMetadataSubmit(logger, tmpl, paperService, stackService)))
 	mux.Handle(http.MethodPut+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperUploadPDF(logger, tmpl, paperService, stackService)))
 	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperRemove(logger, tmpl, stackService)))
 	mux.Handle(http.MethodGet+" /stacks/stats", authenticated(handleStacksStatsByOwner(logger, tmpl, stackService)))

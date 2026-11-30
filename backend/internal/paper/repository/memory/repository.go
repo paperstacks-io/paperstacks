@@ -77,6 +77,13 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 
 	for i, item := range r.data {
 		if item.UUID == uuid {
+			if item.DOI != paper.DOI {
+				for _, other := range r.data {
+					if other.UUID != uuid && other.DOI == paper.DOI {
+						return domain.ErrPaperAlreadyExists
+					}
+				}
+			}
 			paper.PDFStorageKey = item.PDFStorageKey
 			r.data[i] = paper
 			return nil

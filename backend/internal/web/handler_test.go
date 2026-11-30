@@ -418,6 +418,7 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 			}
 			if tt.editing {
 				for _, input := range []string{
+					`hx-patch="` + metadataURL + `"`,
 					`name="nameFirst" value="Ada"`,
 					`name="nameMiddle" value="Byron"`,
 					`name="nameLast" value="Lovelace"`,
@@ -429,6 +430,84 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 						t.Errorf("edit response missing %s", input)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestStackPaperMetadataSubmit(t *testing.T) {
+	const stackUUID = "22222222-2222-4222-8222-222222222222"
+	const duplicateDOI = "10.1234/existing"
+	paper := paperDomain.Paper{
+		UUID: "11111111-1111-4111-8111-111111111111", Title: "Original title", DOI: "10.1234/original",
+		Authors:       []paperDomain.Author{{NameFirst: "Ada", NameLast: "Lovelace", Affiliation: "University"}},
+		Metadata:      paperDomain.Metadata{JournalTitle: "Original journal", Publisher: "Publisher"},
+		PDFStorageKey: "pdf/existing.pdf",
+	}
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(t.Context(), paper); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: stackUUID, DOI: duplicateDOI}); err != nil {
+		t.Fatal(err)
+	}
+	paperService := paperApp.NewPaperService(repo, nil)
+	stackService := stackApp.NewStackService(stackMemory.NewRepository(paperService), paperService)
+	if err := stackService.Create(t.Context(), stackDomain.Stack{
+		UUID: stackUUID, Name: "Test stack", Owner: userDomain.User{ExternalID: "owner"}, Papers: []paperDomain.Paper{paper},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	if err := AddRoute(mux, config.Config{}, testLogger(), paperService, stackService, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name, user, paperUUID, date string
+		status                      int
+	}{
+		{name: "signed out", paperUUID: paper.UUID, status: http.StatusUnauthorized},
+		{name: "non-owner", user: "other", paperUUID: paper.UUID, status: http.StatusForbidden},
+		{name: "non-member", user: "owner", paperUUID: stackUUID, status: http.StatusNotFound},
+		{name: "bad date", user: "owner", paperUUID: paper.UUID, date: "2025-02-29", status: http.StatusUnprocessableEntity},
+		{name: "duplicate DOI", user: "owner", paperUUID: paper.UUID, status: http.StatusConflict},
+		{name: "save", user: "owner", paperUUID: paper.UUID, date: "2024-02-29", status: http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			form := url.Values{
+				"title": {"Updated title"}, "doi": {"10.1234/updated"}, "publication_date": {tt.date},
+				"nameFirst": {"Augusta"}, "nameMiddle": {""}, "nameLast": {"Lovelace"}, "journal_title": {"Updated journal"},
+			}
+			if tt.status == http.StatusConflict {
+				form.Set("doi", duplicateDOI)
+			}
+			req := httptest.NewRequest(http.MethodPatch, "/stacks/"+stackUUID+"/papers/"+tt.paperUUID+"/metadata", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("HX-Request", "true")
+			if tt.user != "" {
+				req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{UserID: tt.user, IsValid: true}))
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.status {
+				t.Fatalf("response = %d %s, want %d", rec.Code, rec.Body.String(), tt.status)
+			}
+			saved, err := paperService.GetByUUID(t.Context(), paper.UUID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.status != http.StatusOK {
+				if saved.Title != paper.Title || saved.DOI != paper.DOI || rec.Header().Get("HX-Retarget") != "#toast-host" {
+					t.Fatalf("failed save changed the paper or did not return a toast: %+v", saved)
+				}
+				return
+			}
+			if !strings.Contains(rec.Body.String(), `id="paper-metadata"`) || !strings.Contains(rec.Body.String(), "Updated title") ||
+				saved.Title != "Updated title" || saved.DOI != "10.1234/updated" || saved.PublicationDate.String() != tt.date ||
+				saved.Authors[0].NameFirst != "Augusta" || saved.Authors[0].Affiliation != "University" ||
+				saved.Metadata.JournalTitle != "Updated journal" || saved.Metadata.Publisher != "Publisher" || saved.PDFStorageKey != paper.PDFStorageKey {
+				t.Fatalf("unexpected saved paper or response: %+v, %s", saved, rec.Body.String())
 			}
 		})
 	}
