@@ -7,19 +7,33 @@
   <div class="card-body gap-4 wrap-anywhere">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 id="paper-metadata-heading" class="card-title">Paper metadata</h2>
-      <button
-        type="button"
-        class="btn btn-sm"
-        hx-target="closest #paper-metadata"
-        hx-swap="outerHTML"
-        hx-disable="this"
-        hx-get="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
-      >
-        Cancel
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button id="paper-metadata-save" type="submit" form="paper-metadata-form" class="btn btn-sm btn-primary" hidden>
+          Save
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm"
+          hx-target="closest #paper-metadata"
+          hx-swap="outerHTML"
+          hx-disable="this"
+          hx-get="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
 
-    <form id="paper-metadata-form" class="space-y-4" onsubmit="event.preventDefault()">
+    <form
+      id="paper-metadata-form"
+      class="space-y-4"
+      oninput="
+        const fields = Array.from(this.querySelectorAll('input, textarea'))
+        const dirty = fields.some((field) => field.value !== field.defaultValue)
+        this.elements.namedItem('paper-metadata-save').hidden = !dirty
+      "
+      onsubmit="event.preventDefault()"
+    >
       <div role="alert" class="alert alert-warning">
         <span>Saving changes is not implemented yet! </span>
       </div>
