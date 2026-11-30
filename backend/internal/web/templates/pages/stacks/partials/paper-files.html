@@ -1,8 +1,8 @@
 {{ define "stacks/partials/paper-files" }}
 
-<div id="paper-files" class="card bg-base-200 shadow-xs">
+<div id="paper-files" class="card card-sm bg-base-200 shadow-xs">
   <div class="card-body">
-    <h2 class="card-title">Paper Files</h2>
+    <h2 id="paper-metadata-heading" class="card-title">Paper files</h2>
     <div id="paper-pdf-{{ .UUID }}">
       <form
         hx-put="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf"
