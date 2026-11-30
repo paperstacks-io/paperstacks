@@ -178,7 +178,7 @@ func (r *Repository) Save(ctx context.Context, paper domain.Paper) (domain.Paper
 	}
 	defer tx.Rollback(context.Background())
 
-	if err := insertPaper(ctx, tx, paper); err != nil {
+	if err := insertPaper(ctx, tx, &paper); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			switch pgErr.ConstraintName {

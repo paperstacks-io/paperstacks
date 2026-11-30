@@ -1,6 +1,10 @@
 package http
 
-import "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+import (
+	"time"
+
+	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+)
 
 type PaperRequest struct {
 	UUID                       string                 `json:"uuid"`
@@ -32,6 +36,8 @@ type PaperResponse struct {
 	Type                       domain.PublicationType `json:"type"`
 	PDFStorageKey              string                 `json:"pdf_storage_key"`
 	Metadata                   MetadataResponse       `json:"metadata"`
+	CreatedAt                  time.Time              `json:"created_at"`
+	UpdatedAt                  time.Time              `json:"updated_at"`
 }
 
 type PublicationDate struct {
@@ -143,6 +149,8 @@ func NewPaperResponse(p domain.Paper) PaperResponse {
 		Type:                       p.Type,
 		PDFStorageKey:              p.PDFStorageKey,
 		Metadata:                   NewMetadataResponse(p.Metadata),
+		CreatedAt:                  p.CreatedAt,
+		UpdatedAt:                  p.UpdatedAt,
 	}
 }
 

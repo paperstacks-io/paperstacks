@@ -23,7 +23,9 @@ const paperColumns = `
 	publication_status_timestamp,
 	abstract,
 	keywords,
-	pdf_storage_key
+	pdf_storage_key,
+	created_at,
+	updated_at
 `
 
 func scanPapers(rows pgx.Rows) ([]domain.Paper, error) {
@@ -48,6 +50,7 @@ func scanPaper(row pgx.Row) (domain.Paper, error) {
 		&d.UUID, &d.DOI, &d.Title, &d.TitleShort,
 		&d.Year, &d.Month, &d.Day, &d.Type, &d.PublicationStatus,
 		&d.StatusTimestamp, &d.Abstract, &d.Keywords, &d.PDFStorageKey,
+		&d.CreatedAt, &d.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Paper{}, err
@@ -89,17 +92,23 @@ func updatePaper(ctx context.Context, tx pgx.Tx, uuid string, paper domain.Paper
 	return nil
 }
 
-func insertPaper(ctx context.Context, tx pgx.Tx, paper domain.Paper) error {
-	args, err := paperArguments(paper.UUID, paper)
+func insertPaper(ctx context.Context, tx pgx.Tx, paper *domain.Paper) error {
+	args, err := paperArguments(paper.UUID, *paper)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO public.paper (
 			uuid, doi, title, title_short, publication_year, publication_month, publication_day,
 			paper_type, publication_status, publication_status_timestamp, abstract, keywords
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, args...)
-	return err
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING created_at, updated_at`, args...).Scan(&paper.CreatedAt, &paper.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	paper.CreatedAt = paper.CreatedAt.UTC()
+	paper.UpdatedAt = paper.UpdatedAt.UTC()
+	return nil
 }
 
 func paperArguments(uuid string, paper domain.Paper) ([]any, error) {
