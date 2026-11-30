@@ -112,14 +112,14 @@
         <div class="contents">
           <dt>Created</dt>
           <dd>
-            <time> {{ .CreatedAt.Format "2006-01-02 15:04" }} </time>
+            <time datetime='{{ .CreatedAt.UTC.Format "2006-01-02T15:04:05Z" }}'>{{ localTime .CreatedAt }}</time>
           </dd>
         </div>
         {{ end }} {{ if not .UpdatedAt.IsZero }}
         <div class="contents">
           <dt>Updated</dt>
           <dd>
-            <time> {{ .UpdatedAt.Format "2006-01-02 15:04" }} </time>
+            <time datetime='{{ .UpdatedAt.UTC.Format "2006-01-02T15:04:05Z" }}'>{{ localTime .UpdatedAt }}</time>
           </dd>
         </div>
         {{ end }}

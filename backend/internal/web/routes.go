@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"time"
+	_ "time/tzdata" // Support TZ on runtime images without system timezone data.
 
 	"github.com/paperstacks.io/paperstacks/internal/common/config"
 	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
@@ -21,6 +23,12 @@ import (
 
 //go:embed assets/* all:templates
 var content embed.FS
+
+var webTemplateFuncs = template.FuncMap{
+	"localTime": func(t time.Time) string {
+		return t.Local().Format("2006-01-02 15:04")
+	},
+}
 
 func AddRoute(
 	mux *http.ServeMux,
@@ -36,7 +44,7 @@ func AddRoute(
 		return err
 	}
 
-	tmpl := template.Must(template.ParseFS(content, templateFiles...))
+	tmpl := template.Must(template.New("").Funcs(webTemplateFuncs).ParseFS(content, templateFiles...))
 
 	assets, err := fs.Sub(content, "assets")
 	if err != nil {
