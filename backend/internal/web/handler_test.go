@@ -354,7 +354,7 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 		},
 		{
 			name:    "paper partial",
-			handler: handleStackPaperInfo(testLogger(), tmpl, paperApp.NewPaperService(repo, nil)),
+			handler: handleStackPaperPartial(testLogger(), tmpl, paperApp.NewPaperService(repo, nil), "stacks/partials/paper-info"),
 			want:    `hx-put="/stacks/` + stackUUID + `/papers/` + paper.UUID + `/pdf"`,
 		},
 	} {
@@ -366,6 +366,69 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 			tt.handler.ServeHTTP(rr, req)
 			if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), tt.want) {
 				t.Fatalf("response = %d %s, want stack-scoped URL %s", rr.Code, rr.Body.String(), tt.want)
+			}
+		})
+	}
+}
+
+func TestStackPaperMetadataFragments(t *testing.T) {
+	const stackUUID = "22222222-2222-4222-8222-222222222222"
+	paper := paperDomain.Paper{
+		UUID:  "11111111-1111-4111-8111-111111111111",
+		Title: "Test paper",
+		Authors: []paperDomain.Author{
+			{NameFirst: "Ada", NameMiddle: "Byron", NameLast: "Lovelace"},
+			{NameFirst: "Grace", NameLast: "Hopper"},
+		},
+	}
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(t.Context(), paper); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	if err := AddRoute(mux, config.Config{}, testLogger(), paperApp.NewPaperService(repo, nil), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	paperURL := "/stacks/" + stackUUID + "/papers/" + paper.UUID
+	metadataURL := paperURL + "/metadata"
+	const form = `id="paper-metadata-form"`
+	for _, tt := range []struct {
+		name, path, nextURL string
+		editing             bool
+	}{
+		{name: "paper info", path: paperURL, nextURL: metadataURL + "/edit"},
+		{name: "edit", path: metadataURL + "/edit", nextURL: metadataURL, editing: true},
+		{name: "cancel", path: metadataURL, nextURL: metadataURL + "/edit"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true}))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK ||
+				!strings.Contains(body, `id="paper-metadata"`) ||
+				!strings.Contains(body, `hx-get="`+tt.nextURL+`"`) ||
+				!strings.Contains(body, `hx-target="closest #paper-metadata"`) ||
+				!strings.Contains(body, `hx-swap="outerHTML"`) ||
+				!strings.Contains(body, paper.Title) ||
+				strings.Contains(body, form) != tt.editing ||
+				strings.Contains(body, `id="paper-files"`) != (tt.path == paperURL) {
+				t.Fatalf("unexpected response for %s, status %d: %s", tt.path, rec.Code, body)
+			}
+			if tt.editing {
+				for _, input := range []string{
+					`name="nameFirst" value="Ada"`,
+					`name="nameMiddle" value="Byron"`,
+					`name="nameLast" value="Lovelace"`,
+					`name="nameFirst" value="Grace"`,
+					`name="nameMiddle" value=""`,
+					`name="nameLast" value="Hopper"`,
+				} {
+					if !strings.Contains(body, input) {
+						t.Errorf("edit response missing %s", input)
+					}
+				}
 			}
 		})
 	}
