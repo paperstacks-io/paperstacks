@@ -336,10 +336,11 @@ func handleStackPaperCitation(
 	})
 }
 
-func handleStackPaperInfo(
+func handleStackPaperPartial(
 	logger *slog.Logger,
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
+	templateName string,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -363,7 +364,7 @@ func handleStackPaperInfo(
 			return
 		}
 
-		if err := tmpl.ExecuteTemplate(w, "stacks/partials/paper-info", paperInfoData{
+		if err := tmpl.ExecuteTemplate(w, templateName, paperInfoData{
 			Paper: paper, StackUUID: r.PathValue("stackUUID"),
 		}); err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

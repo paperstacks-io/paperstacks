@@ -1,0 +1,121 @@
+{{ define "stacks/partials/paper-metadata-edit" }}
+<section
+  id="paper-metadata"
+  class="card card-sm min-w-0 bg-base-200 shadow-xs"
+  aria-labelledby="paper-metadata-heading"
+>
+  <div class="card-body gap-4 wrap-anywhere">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="paper-metadata-heading" class="card-title">Paper metadata</h2>
+      <button
+        type="button"
+        class="btn btn-sm"
+        hx-target="closest #paper-metadata"
+        hx-swap="outerHTML"
+        hx-disable="this"
+        hx-get="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
+      >
+        Cancel
+      </button>
+    </div>
+
+    <form id="paper-metadata-form" class="space-y-4" onsubmit="event.preventDefault()">
+      <div role="alert" class="alert alert-warning">
+        <span>Saving changes is not implemented yet! </span>
+      </div>
+      <fieldset class="fieldset gap-3 [&_label]:grid [&_label]:gap-1">
+        <legend class="fieldset-legend">Paper details</legend>
+        <label>
+          Title
+          <textarea name="title" autofocus rows="2" class="textarea w-full" required>{{ .Title }}</textarea>
+        </label>
+        {{ if .Authors }}
+        <fieldset class="fieldset @container min-w-0 gap-4">
+          <legend class="fieldset-legend">Authors</legend>
+          {{ range .Authors }}
+          <div
+            class="grid gap-2 @min-[17rem]:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)]"
+            role="group"
+            aria-label="Author {{ .FullName }}"
+          >
+            <label>
+              First name
+              <input class="input input-sm w-full" name="nameFirst" value="{{ .NameFirst }}" />
+            </label>
+            <label>
+              Middle name
+              <input class="input input-sm w-full" name="nameMiddle" value="{{ .NameMiddle }}" />
+            </label>
+            <label>
+              Last name
+              <input class="input input-sm w-full" name="nameLast" value="{{ .NameLast }}" />
+            </label>
+          </div>
+          {{ end }}
+        </fieldset>
+        {{ end }}
+        <label>
+          Publication date
+          <input
+            name="publication_date"
+            class="input input-sm w-full"
+            value="{{ .PublicationDate }}"
+            aria-describedby="paper-publication-date-hint"
+          />
+        </label>
+        <p id="paper-publication-date-hint" class="text-base-content/70">Use YYYY, YYYY-MM, or YYYY-MM-DD.</p>
+        <label>
+          DOI
+          <input name="doi" class="input input-sm w-full" value="{{ .DOI }}" spellcheck="false" />
+        </label>
+      </fieldset>
+
+      <fieldset class="fieldset gap-3 [&_label]:grid [&_label]:gap-1">
+        <legend class="fieldset-legend">Publication details</legend>
+        <label>
+          Journal title
+          <input name="journal_title" class="input input-sm w-full" value="{{ .Metadata.JournalTitle }}" />
+        </label>
+        <label>
+          Journal abbreviation
+          <input name="journal_abbreviation" class="input input-sm w-full" value="{{ .Metadata.JournalAbbrev }}" />
+        </label>
+        <label>
+          Book title
+          <input name="book_title" class="input input-sm w-full" value="{{ .Metadata.BookTitle }}" />
+        </label>
+        <label>
+          Series title
+          <input name="series_title" class="input input-sm w-full" value="{{ .Metadata.SeriesTitle }}" />
+        </label>
+        <label>
+          Event title
+          <input name="event_title" class="input input-sm w-full" value="{{ .Metadata.EventTitle }}" />
+        </label>
+        <label>
+          Event location
+          <input name="event_location" class="input input-sm w-full" value="{{ .Metadata.EventLocation }}" />
+        </label>
+        <label>
+          Institution
+          <input name="institution" class="input input-sm w-full" value="{{ .Metadata.Institution }}" />
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label>
+            Volume
+            <input name="volume" class="input input-sm w-full" value="{{ .Metadata.Volume }}" />
+          </label>
+          <label>
+            Issue
+            <input name="issue" class="input input-sm w-full" value="{{ .Metadata.Issue }}" />
+          </label>
+        </div>
+        <label>
+          Pages
+          <input name="pages" class="input input-sm w-full" value="{{ .Metadata.Pages }}" />
+        </label>
+      </fieldset>
+    </form>
+  </div>
+</section>
+{{ end }}
