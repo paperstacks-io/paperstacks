@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -376,9 +377,10 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 	paper := paperDomain.Paper{
 		UUID:  "11111111-1111-4111-8111-111111111111",
 		Title: "Test paper",
+		DOI:   "10.1000/test",
 		Authors: []paperDomain.Author{
 			{NameFirst: "Ada", NameMiddle: "Byron", NameLast: "Lovelace"},
-			{NameFirst: "Grace", NameLast: "Hopper"},
+			{NameFirst: "Grace", NameLast: "Hopper", Affiliation: "Navy", ORCID: "0000-0002-1825-0097"},
 		},
 	}
 	repo := paperMemory.NewRepository()
@@ -420,6 +422,10 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 			if tt.editing {
 				for _, input := range []string{
 					`hx-patch="` + metadataURL + `"`,
+					`name="authorCount" value="2"`,
+					`name="authorIndex" value="1"`,
+					"Add author",
+					"Remove author",
 					`name="nameFirst" value="Ada"`,
 					`name="nameMiddle" value="Byron"`,
 					`name="nameLast" value="Lovelace"`,
@@ -438,6 +444,49 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	newAuthor := paperDomain.Author{NameFirst: "Katherine", NameLast: "Johnson"}
+	for _, tt := range []struct {
+		name string
+		form url.Values
+		want []paperDomain.Author
+	}{
+		{
+			name: "remove first author and append a new author",
+			form: url.Values{
+				"authorCount": {"2"}, "authorIndex": {"1", "", ""},
+				"nameFirst": {"Grace", " Katherine ", ""}, "nameMiddle": {"", "", ""}, "nameLast": {"Hopper", "Johnson", ""},
+			},
+			want: []paperDomain.Author{paper.Authors[1], newAuthor},
+		},
+		{
+			name: "remove all authors",
+			form: url.Values{"authorCount": {"2"}},
+		},
+		{
+			name: "add first author",
+			form: url.Values{
+				"authorCount": {"0"}, "authorIndex": {""},
+				"nameFirst": {"Katherine"}, "nameMiddle": {""}, "nameLast": {"Johnson"},
+			},
+			want: []paperDomain.Author{newAuthor},
+		},
+	} {
+		req := httptest.NewRequest(http.MethodPatch, metadataURL, strings.NewReader(tt.form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: save response = %d %s", tt.name, rec.Code, rec.Body.String())
+		}
+		updated, err := repo.GetByUUID(t.Context(), paper.UUID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(updated.Authors, tt.want) {
+			t.Fatalf("%s: saved authors = %+v, want %+v", tt.name, updated.Authors, tt.want)
+		}
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,20 +90,50 @@ func bindPaperMetadataForm(paper paperDomain.Paper, form url.Values) (paperDomai
 	}
 
 	first, middle, last := form["nameFirst"], form["nameMiddle"], form["nameLast"]
-	if len(first) != len(paper.Authors) || len(middle) != len(first) || len(last) != len(first) {
-		return paperDomain.Paper{}, errors.New("author fields do not match this paper. Reopen the editor and try again")
+	indexes := form["authorIndex"]
+	indexed := form.Has("authorCount")
+	invalidAuthors := errors.New("author fields do not match this paper. Reopen the editor and try again")
+	if len(middle) != len(first) || len(last) != len(first) {
+		return paperDomain.Paper{}, invalidAuthors
 	}
+	if indexed && (form.Get("authorCount") != strconv.Itoa(len(paper.Authors)) || len(indexes) != len(first)) ||
+		!indexed && (len(indexes) != 0 || len(first) != len(paper.Authors)) {
+		return paperDomain.Paper{}, invalidAuthors
+	}
+	authors := make([]paperDomain.Author, 0, len(first))
+	previousIndex := -1
+	for i := range first {
+		author := paperDomain.Author{
+			NameFirst:  strings.TrimSpace(first[i]),
+			NameMiddle: strings.TrimSpace(middle[i]),
+			NameLast:   strings.TrimSpace(last[i]),
+		}
+		if indexed && indexes[i] == "" {
+			if author != (paperDomain.Author{}) {
+				authors = append(authors, author)
+			}
+			continue
+		}
+		index := i
+		if indexed {
+			var err error
+			index, err = strconv.Atoi(indexes[i])
+			if err != nil || index <= previousIndex || index >= len(paper.Authors) {
+				return paperDomain.Paper{}, invalidAuthors
+			}
+			previousIndex = index
+		}
+		author.Affiliation = paper.Authors[index].Affiliation
+		author.ORCID = paper.Authors[index].ORCID
+		authors = append(authors, author)
+	}
+
+	paper.Authors = authors
 	// PaperService normalizes slices in place. Keep the stored paper untouched until the update succeeds.
-	paper.Authors = slices.Clone(paper.Authors)
 	paper.Keywords = slices.Clone(paper.Keywords)
 	paper.Metadata.ISBN = slices.Clone(paper.Metadata.ISBN)
 	paper.Metadata.ISSN = slices.Clone(paper.Metadata.ISSN)
 	paper.Metadata.References = slices.Clone(paper.Metadata.References)
-	for i := range paper.Authors {
-		paper.Authors[i].NameFirst = strings.TrimSpace(first[i])
-		paper.Authors[i].NameMiddle = strings.TrimSpace(middle[i])
-		paper.Authors[i].NameLast = strings.TrimSpace(last[i])
-	}
 	return paper, nil
 }
 
