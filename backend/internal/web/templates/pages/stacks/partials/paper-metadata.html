@@ -106,6 +106,26 @@
             </a>
           </dd>
         </div>
+
+        {{ end }} {{ if not .CreatedAt.IsZero }}
+
+        <div class="contents">
+          <dt>Created</dt>
+          <dd>
+            <time datetime='{{ .CreatedAt.UTC.Format "2006-01-02T15:04:05.999999999Z07:00" }}'>
+              {{ .CreatedAt.UTC.Format "2006-01-02 15:04" }}
+            </time>
+          </dd>
+        </div>
+        {{ end }} {{ if not .UpdatedAt.IsZero }}
+        <div class="contents">
+          <dt>Updated</dt>
+          <dd>
+            <time datetime='{{ .UpdatedAt.UTC.Format "2006-01-02T15:04:05.999999999Z07:00" }}'>
+              {{ .UpdatedAt.UTC.Format "2006-01-02 15:04" }}
+            </time>
+          </dd>
+        </div>
         {{ end }}
       </dl>
     </div>
