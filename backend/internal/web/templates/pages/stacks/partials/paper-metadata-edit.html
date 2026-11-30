@@ -31,10 +31,13 @@
       hx-patch="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/metadata"
       hx-target="closest #paper-metadata"
       hx-swap="outerHTML"
-      hx-disable="#paper-metadata-save, #paper-metadata-cancel, findAll input, findAll textarea"
+      hx-disable="#paper-metadata-save, #paper-metadata-cancel, findAll input, findAll textarea, findAll button"
       oninput="
         const fields = Array.from(this.querySelectorAll('input, textarea'))
-        const dirty = fields.some((field) => field.value !== field.defaultValue)
+        const existingAuthors = this.querySelectorAll('[data-existing-author]')
+        const dirty =
+          fields.some((field) => field.value !== field.defaultValue) ||
+          existingAuthors.length !== Number(this.elements.authorCount.value)
         this.elements.namedItem('paper-metadata-save').hidden = !dirty
       "
       onsubmit="event.preventDefault()"
@@ -45,31 +48,37 @@
           Title
           <textarea name="title" autofocus rows="2" class="textarea w-full" required>{{ .Title }}</textarea>
         </label>
-        {{ if .Authors }}
-        <fieldset class="fieldset @container min-w-0 gap-4">
+        <fieldset class="fieldset @container min-w-0 gap-3">
           <legend class="fieldset-legend">Authors</legend>
-          {{ range .Authors }}
-          <div
-            class="grid gap-2 @min-[17rem]:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)]"
-            role="group"
-            aria-label="Author {{ .FullName }}"
-          >
-            <label>
-              First name
-              <input class="input input-sm w-full" name="nameFirst" value="{{ .NameFirst }}" />
-            </label>
-            <label>
-              Middle name
-              <input class="input input-sm w-full" name="nameMiddle" value="{{ .NameMiddle }}" />
-            </label>
-            <label>
-              Last name
-              <input class="input input-sm w-full" name="nameLast" value="{{ .NameLast }}" />
-            </label>
+          <input type="hidden" name="authorCount" value="{{ len .Authors }}" />
+          <div class="grid gap-2" data-author-list>
+            {{ range $index, $author := .Authors }}
+            <div data-author-row data-existing-author>
+              <input type="hidden" name="authorIndex" value="{{ $index }}" />
+              {{ template "stacks/partials/paper-metadata-author" $author }}
+            </div>
+            {{ end }}
           </div>
-          {{ end }}
+          <template data-author-template>
+            <div data-author-row>
+              <input type="hidden" name="authorIndex" value="" />
+              {{ template "stacks/partials/paper-metadata-author" }}
+            </div>
+          </template>
+          <button
+            type="button"
+            class="btn btn-sm justify-self-start"
+            data-add-author
+            onclick="
+              const list = this.parentElement.querySelector('[data-author-list]')
+              const row = this.parentElement.querySelector('[data-author-template]').content.cloneNode(true)
+              list.append(row)
+              list.lastElementChild.querySelector('[name=nameFirst]').focus()
+            "
+          >
+            Add author
+          </button>
         </fieldset>
-        {{ end }}
         <label>
           Publication date
           <input
@@ -134,4 +143,38 @@
     </form>
   </div>
 </section>
+{{ end }} {{ define "stacks/partials/paper-metadata-author" }}
+<div
+  class="grid gap-2 rounded-box border border-base-content/15 p-3 @min-[19rem]:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)]"
+  role="group"
+  aria-label="{{ if . }}Author {{ .FullName }}{{ else }}New author{{ end }}"
+>
+  <label>
+    First name
+    <input class="input input-sm w-full" name="nameFirst" value="{{ .NameFirst }}" />
+  </label>
+  <label>
+    Middle name
+    <input class="input input-sm w-full" name="nameMiddle" value="{{ .NameMiddle }}" />
+  </label>
+  <label>
+    Last name
+    <input class="input input-sm w-full" name="nameLast" value="{{ .NameLast }}" />
+  </label>
+  <button
+    type="button"
+    class="btn btn-sm justify-self-end @min-[19rem]:col-span-full"
+    onclick="
+      const row = this.closest('[data-author-row]')
+      const nextRow = row.nextElementSibling || row.previousElementSibling
+      const form = this.form
+      row.remove()
+      form.dispatchEvent(new Event('input'))
+      const nextControl = nextRow?.querySelector('button') || form.querySelector('[data-add-author]')
+      nextControl.focus()
+    "
+  >
+    Remove author
+  </button>
+</div>
 {{ end }}
