@@ -33,7 +33,7 @@ services:
       - "mag37.dockcheck.update=true"
 
   db:
-    image: postgres:18-alpine
+    image: postgres:19.0-alpine
     restart: always
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
@@ -68,7 +68,7 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_super_password
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
-      PG_CRON_VERSION: "1.6.7"
+      PG_CRON_VERSION: "1.6.8"
     secrets:
       - db_super_password
       - db_app_rw_password
