@@ -1,5 +1,5 @@
 <div align="center">
-    <img src="logo.png" alt="paperstacks Logo" width="900"/>
+    <img src="logo.png" alt="paperstacks Logo" />
 </div>
 ## Find, stack, sort, and share papers for your research
 
