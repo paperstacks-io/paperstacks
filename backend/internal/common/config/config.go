@@ -20,6 +20,8 @@ type Config struct {
 	HankoAPIURL          string
 	GrobidURL            string
 	ObjectStorage        objectstorage.Config
+
+	FeatureAPIEnabled bool
 }
 
 // New loads configuration from environment variables and applies defaults.
@@ -38,6 +40,8 @@ func New() Config {
 			Region:          getEnvOrDefault("S3_REGION", ""),
 			Bucket:          getEnvOrDefault("S3_BUCKET", ""),
 		},
+
+		FeatureAPIEnabled: getEnvOrDefault("FEATURE_API_ENABLED", "true") == "true",
 	}
 }
 
