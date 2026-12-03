@@ -1,5 +1,5 @@
 // Command pdf-xml-sync sends papers/{uuid}/upload.pdf to GROBID when
-// papers/{uuid}/extracted.xml is missing, then stores the fulltext TEI-XML there.
+// papers/{uuid}/fulltext.tei.xml is missing, then stores the fulltext TEI-XML there.
 //
 // Usage:
 //

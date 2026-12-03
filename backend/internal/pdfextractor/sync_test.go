@@ -99,17 +99,17 @@ func TestSync(t *testing.T) {
 
 	store := &mockSyncStore{
 		objects: map[string][]byte{
-			"papers/01-existing/extracted.xml":    []byte("<TEI>existing</TEI>"),
-			"papers/01-existing/metadata.json":    []byte("{}"),
-			"papers/01-existing/upload.pdf":       []byte("%PDF-1.4\n1"),
-			"papers/02-missing/upload.pdf":        []byte("%PDF-1.4\n2"),
-			"papers/03-ignored/attachment.pdf":    []byte("%PDF-1.4\n3"),
-			"papers/03-ignored/nested/upload.pdf": []byte("%PDF-1.4\n3n"),
-			"papers/04-orphan/extracted.xml":      []byte("<TEI>orphan</TEI>"),
-			"papers/05-last/nested/extracted.xml": []byte("<TEI>nested</TEI>"),
-			"papers/05-last/upload.pdf":           []byte("%PDF-1.4\n5"),
-			"pdf/legacy.pdf":                      []byte("%PDF-1.4\nlegacy"),
-			"other/ignored-by-prefix/upload.pdf":  []byte("%PDF-1.4\nother"),
+			"papers/01-existing/fulltext.tei.xml":    []byte("<TEI>existing</TEI>"),
+			"papers/01-existing/metadata.json":       []byte("{}"),
+			"papers/01-existing/upload.pdf":          []byte("%PDF-1.4\n1"),
+			"papers/02-missing/upload.pdf":           []byte("%PDF-1.4\n2"),
+			"papers/03-ignored/attachment.pdf":       []byte("%PDF-1.4\n3"),
+			"papers/03-ignored/nested/upload.pdf":    []byte("%PDF-1.4\n3n"),
+			"papers/04-orphan/fulltext.tei.xml":      []byte("<TEI>orphan</TEI>"),
+			"papers/05-last/nested/fulltext.tei.xml": []byte("<TEI>nested</TEI>"),
+			"papers/05-last/upload.pdf":              []byte("%PDF-1.4\n5"),
+			"pdf/legacy.pdf":                         []byte("%PDF-1.4\nlegacy"),
+			"other/ignored-by-prefix/upload.pdf":     []byte("%PDF-1.4\nother"),
 		},
 	}
 	extractor := &mockExtractor{xml: []byte("<TEI>synced</TEI>")}
@@ -120,8 +120,8 @@ func TestSync(t *testing.T) {
 	}
 
 	for _, wantXML := range []string{
-		"papers/02-missing/extracted.xml",
-		"papers/05-last/extracted.xml",
+		"papers/02-missing/fulltext.tei.xml",
+		"papers/05-last/fulltext.tei.xml",
 	} {
 		got, ok := store.objects[wantXML]
 		if !ok {
@@ -132,7 +132,7 @@ func TestSync(t *testing.T) {
 		}
 	}
 
-	if got := string(store.objects["papers/01-existing/extracted.xml"]); got != "<TEI>existing</TEI>" {
+	if got := string(store.objects["papers/01-existing/fulltext.tei.xml"]); got != "<TEI>existing</TEI>" {
 		t.Fatalf("existing XML was overwritten: %q", got)
 	}
 	if got := len(store.objects) - initialCount; got != 2 {
@@ -154,10 +154,10 @@ func TestSyncContinuesOnSingleError(t *testing.T) {
 		t.Fatalf("Sync() error = %v, want nil", err)
 	}
 
-	if _, ok := store.objects["papers/1-bad/extracted.xml"]; ok {
+	if _, ok := store.objects["papers/1-bad/fulltext.tei.xml"]; ok {
 		t.Fatal("did not expect XML for failing PDF")
 	}
-	if _, ok := store.objects["papers/2-good/extracted.xml"]; !ok {
+	if _, ok := store.objects["papers/2-good/fulltext.tei.xml"]; !ok {
 		t.Fatal("expected XML for the valid PDF after the extraction error")
 	}
 }

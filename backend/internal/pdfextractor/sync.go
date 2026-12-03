@@ -14,7 +14,7 @@ import (
 
 const xmlContentType = "application/xml"
 const uploadPDFName = "upload.pdf"
-const extractedXMLName = "extracted.xml"
+const fulltextXMLName = "fulltext.tei.xml"
 
 // SyncStore is the subset of object storage operations required by Sync.
 // It is satisfied by *objectstorage.S3Store.
@@ -25,7 +25,7 @@ type SyncStore interface {
 }
 
 // Sync walks the configured object storage prefix in lexicographical order
-// and extracts XML for each paper upload without a sibling extracted.xml.
+// and extracts XML for each paper upload without a sibling fulltext.tei.xml.
 // A single bad PDF does not abort the run.
 func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix string, log *slog.Logger) error {
 	if store == nil {
@@ -57,7 +57,7 @@ func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix stri
 		if paperDir == "" {
 			return nil
 		}
-		if name == extractedXMLName {
+		if name == fulltextXMLName {
 			lastXML = key
 			return nil
 		}
@@ -65,8 +65,8 @@ func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix stri
 			return nil
 		}
 
-		// In the sorted listing, extracted.xml comes before upload.pdf.
-		xmlKey := strings.TrimSuffix(key, uploadPDFName) + extractedXMLName
+		// In the sorted listing, fulltext.tei.xml comes before upload.pdf.
+		xmlKey := strings.TrimSuffix(key, uploadPDFName) + fulltextXMLName
 		if lastXML == xmlKey {
 			skipped++
 			log.Debug("skipping pdf with existing xml",
