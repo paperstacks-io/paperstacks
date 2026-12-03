@@ -1,6 +1,5 @@
-// Command pdf-xml-sync scans object storage for PDF files without a matching
-// XML file, sends each missing PDF to GROBID to extract fulltext TEI-XML, and
-// stores the resulting XML back in object storage.
+// Command pdf-xml-sync sends papers/{uuid}/upload.pdf to GROBID when
+// papers/{uuid}/extracted.xml is missing, then stores the fulltext TEI-XML there.
 //
 // Usage:
 //
@@ -24,7 +23,7 @@ import (
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
 )
 
-const storagePrefix = "pdf/"
+const storagePrefix = "papers/"
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
