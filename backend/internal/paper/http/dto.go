@@ -124,7 +124,7 @@ func (r PaperRequest) toDomain() domain.Paper {
 		Abstract:                   r.Abstract,
 		Keywords:                   r.Keywords,
 		Type:                       r.Type,
-		PDFStorageKey:              r.PDFStorageKey,
+		StorageKeyPDF:              r.PDFStorageKey,
 		Metadata:                   r.Metadata.toDomain(),
 	}
 }
@@ -147,7 +147,7 @@ func NewPaperResponse(p domain.Paper) PaperResponse {
 		Abstract:                   p.Abstract,
 		Keywords:                   p.Keywords,
 		Type:                       p.Type,
-		PDFStorageKey:              p.PDFStorageKey,
+		PDFStorageKey:              p.StorageKeyPDF,
 		Metadata:                   NewMetadataResponse(p.Metadata),
 		CreatedAt:                  p.CreatedAt,
 		UpdatedAt:                  p.UpdatedAt,

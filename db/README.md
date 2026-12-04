@@ -14,6 +14,17 @@ To reinitialize a disposable local database after changing the init scripts,
 remove its volumes with `docker compose -f deploy/compose.yaml down -v` and
 start the database again.
 
+For an existing database, run this once as the database owner before starting
+the updated backend. Renaming the column preserves existing PDF keys.
+
+```sql
+BEGIN;
+ALTER TABLE public.paper RENAME COLUMN pdf_storage_key TO storage_key_pdf;
+ALTER TABLE public.paper
+    ADD COLUMN storage_key_annotated_pdf text,
+    ADD COLUMN storage_key_fulltext_tei text;
+COMMIT;
+```
 
 ## Backend connection
 

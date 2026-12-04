@@ -99,12 +99,12 @@ func handlePaperDownloadPDF(
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 			return
 		}
-		if paper.PDFStorageKey == "" {
+		if paper.StorageKeyPDF == "" {
 			http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 			return
 		}
 
-		pdf, err := paperService.OpenPDF(r.Context(), paper.PDFStorageKey)
+		pdf, err := paperService.OpenPDF(r.Context(), paper.StorageKeyPDF)
 		if err != nil {
 			logger.Error("open paper PDF", "paperUUID", paperUUID, "error", err.Error())
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

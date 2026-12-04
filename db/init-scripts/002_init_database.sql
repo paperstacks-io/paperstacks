@@ -81,7 +81,9 @@ CREATE TABLE public.paper (
 	publication_status_timestamp timestamptz,
 	abstract text,
 	keywords text[],
-	pdf_storage_key text,
+	storage_key_pdf text,
+	storage_key_annotated_pdf text,
+	storage_key_fulltext_tei text,
 	created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
 	updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
 	created_by text REFERENCES public.app_user (external_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -95,7 +97,7 @@ CREATE TABLE public.paper (
 	CONSTRAINT paper_publication_day_month_ck CHECK (publication_day IS NULL OR publication_month IS NOT NULL)
 );
 
-COMMENT ON TABLE public.paper IS E'Represents a paper with an associated PDF';
+COMMENT ON TABLE public.paper IS E'Represents a paper with optional associated files';
 
 CREATE TABLE public.stack (
 	uuid uuid NOT NULL,

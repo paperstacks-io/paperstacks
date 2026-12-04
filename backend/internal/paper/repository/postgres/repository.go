@@ -170,7 +170,7 @@ func (r *Repository) Search(ctx context.Context, opts domain.SearchOptions) (dom
 
 func (r *Repository) Save(ctx context.Context, paper domain.Paper) (domain.Paper, error) {
 	paper = paper.Normalize()
-	paper.PDFStorageKey = ""
+	paper.StorageKeyPDF = ""
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -228,8 +228,8 @@ func (r *Repository) Update(ctx context.Context, uuid string, paper domain.Paper
 	return nil
 }
 
-func (r *Repository) AttachPDF(ctx context.Context, uuid string, PDFStorageKey string) error {
-	result, err := r.db.Exec(ctx, `UPDATE public.paper SET pdf_storage_key = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, PDFStorageKey)
+func (r *Repository) AttachPDF(ctx context.Context, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_pdf = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, storageKey)
 	if err != nil {
 		return fmt.Errorf("update paper attach PDF storage key: %w", err)
 	}
