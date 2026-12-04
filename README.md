@@ -1,6 +1,19 @@
 <div align="center">
+    <!--
+    Command used to create the logo:
+    magick -size 600x200 xc:none \
+    -fill white \
+    -draw 'roundrectangle 0,0 599,199 25,25' \
+    -fill '#333333' \
+    -font './HelveticaNeue-Thin.ttf' -kerning 12 \
+    -pointsize 63 \
+    -gravity center \
+    -annotate 0 'paperstacks.io' \
+    paperstacks.png
+    -->
     <img src="logo.png" alt="paperstacks Logo" />
 </div>
+
 ## Find, stack, sort, and share papers for your research
 
 The scientific publication ecosystem relies heavily on proprietary platforms for search, indexing, and reference management, resulting in opaque processes, strong vendor lock-in, and limited data sovereignty. At the same time, open alternatives are fragmented, poorly interoperable, and lack reliable linking between different publication versions. Although open metadata sources exist, there is no integrated, transparent, and reproducible infrastructure that supports the full scientific workflow. Consequently, researchers and institutions lack long-term control, interoperability, and clarity over access, versions, and use of scientific publications, especially from a European perspective.
