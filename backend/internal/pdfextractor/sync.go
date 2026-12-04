@@ -13,6 +13,8 @@ import (
 )
 
 const xmlContentType = "application/xml"
+const uploadPDFName = "upload.pdf"
+const fulltextXMLName = "fulltext.tei.xml"
 
 // SyncStore is the subset of object storage operations required by Sync.
 // It is satisfied by *objectstorage.S3Store.
@@ -22,10 +24,9 @@ type SyncStore interface {
 	Walk(ctx context.Context, prefix string, fn func(key string) error) error
 }
 
-// Sync walks the configured object storage prefix in lexicographical order,
-// identifies every .pdf object that does not have a matching .xml object,
-// and extracts and stores the XML for each missing PDF.
-// A single bad PDF does not abort the run; only context cancellation does.
+// Sync walks the configured object storage prefix in lexicographical order
+// and extracts XML for each paper upload without a sibling fulltext.tei.xml.
+// A single bad PDF does not abort the run.
 func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix string, log *slog.Logger) error {
 	if store == nil {
 		return fmt.Errorf("sync pdf xml: object store is nil")
@@ -44,19 +45,41 @@ func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix stri
 		processed int
 		skipped   int
 		errs      int
-		pending   []string
+		lastXML   string
 	)
 
-	processOne := func(pdfKey string) error {
+	walkErr := store.Walk(ctx, prefix, func(key string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 
-		xmlKey, err := extractAndStoreXML(ctx, store, extractor, pdfKey)
-		if err != nil {
+		paperDir, name, _ := strings.Cut(strings.TrimPrefix(key, prefix), "/")
+		if paperDir == "" {
+			return nil
+		}
+		if name == fulltextXMLName {
+			lastXML = key
+			return nil
+		}
+		if name != uploadPDFName {
+			return nil
+		}
+
+		// In the sorted listing, fulltext.tei.xml comes before upload.pdf.
+		xmlKey := strings.TrimSuffix(key, uploadPDFName) + fulltextXMLName
+		if lastXML == xmlKey {
+			skipped++
+			log.Debug("skipping pdf with existing xml",
+				slog.String("pdf", key),
+				slog.String("xml", xmlKey),
+			)
+			return nil
+		}
+
+		if err := extractAndStoreXML(ctx, store, extractor, key, xmlKey); err != nil {
 			errs++
 			log.Warn("failed to extract pdf",
-				slog.String("pdf", pdfKey),
+				slog.String("pdf", key),
 				slog.String("error", err.Error()),
 			)
 			return ctx.Err()
@@ -64,53 +87,13 @@ func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix stri
 
 		processed++
 		log.Info("extracted xml",
-			slog.String("pdf", pdfKey),
+			slog.String("pdf", key),
 			slog.String("xml", xmlKey),
 		)
-		return nil
-	}
-
-	walkErr := store.Walk(ctx, prefix, func(key string) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
-		// Resolve any pending PDFs whose expected XML key is <= current key.
-		remaining := pending[:0]
-		for _, pdfKey := range pending {
-			expectedXML := xmlStorageKey(pdfKey)
-			switch {
-			case key == expectedXML:
-				skipped++
-				log.Debug("skipping pdf with existing xml",
-					slog.String("pdf", pdfKey),
-					slog.String("xml", expectedXML),
-				)
-			case key > expectedXML:
-				if err := processOne(pdfKey); err != nil {
-					return err
-				}
-			default:
-				remaining = append(remaining, pdfKey)
-			}
-		}
-		pending = remaining
-
-		if isPDFKey(key) {
-			pending = append(pending, key)
-		}
-
 		return nil
 	})
 	if walkErr != nil {
 		return walkErr
-	}
-
-	// Process any remaining PDFs at the end of the bucket listing.
-	for _, pdfKey := range pending {
-		if err := processOne(pdfKey); err != nil {
-			return err
-		}
 	}
 
 	log.Info("pdf-xml-sync finished",
@@ -123,19 +106,18 @@ func Sync(ctx context.Context, store SyncStore, extractor Extractor, prefix stri
 	return nil
 }
 
-func extractAndStoreXML(ctx context.Context, store SyncStore, extractor Extractor, pdfKey string) (string, error) {
+func extractAndStoreXML(ctx context.Context, store SyncStore, extractor Extractor, pdfKey, xmlKey string) error {
 	obj, err := store.Get(ctx, pdfKey)
 	if err != nil {
-		return "", fmt.Errorf("open PDF for XML extraction: %w", err)
+		return fmt.Errorf("open PDF for XML extraction: %w", err)
 	}
 	defer obj.Body.Close()
 
 	xmlData, err := extractor.ExtractFulltext(ctx, obj.Body)
 	if err != nil {
-		return "", fmt.Errorf("extract XML from PDF: %w", err)
+		return fmt.Errorf("extract XML from PDF: %w", err)
 	}
 
-	xmlKey := xmlStorageKey(pdfKey)
 	_, err = store.Put(ctx, objectstorage.PutObjectInput{
 		Key:         xmlKey,
 		Body:        bytes.NewReader(xmlData),
@@ -143,20 +125,8 @@ func extractAndStoreXML(ctx context.Context, store SyncStore, extractor Extracto
 		ContentType: xmlContentType,
 	})
 	if err != nil {
-		return "", fmt.Errorf("store extracted XML: %w", err)
+		return fmt.Errorf("store extracted XML: %w", err)
 	}
 
-	return xmlKey, nil
-}
-
-func xmlStorageKey(pdfKey string) string {
-	pdfKey = strings.TrimSpace(pdfKey)
-	if isPDFKey(pdfKey) {
-		return pdfKey[:len(pdfKey)-4] + ".xml"
-	}
-	return pdfKey + ".xml"
-}
-
-func isPDFKey(key string) bool {
-	return len(key) > 4 && strings.EqualFold(key[len(key)-4:], ".pdf")
+	return nil
 }

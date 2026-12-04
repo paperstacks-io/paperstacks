@@ -107,7 +107,7 @@ func TestUploadPDFSuccess(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if storageKey != "pdf/"+paperUUID+".pdf" {
+	if storageKey != "papers/"+paperUUID+"/upload.pdf" {
 		t.Errorf("unexpected storage key: %s", storageKey)
 	}
 	paper, err := paperRepo.GetByUUID(ctx, paperUUID)
@@ -385,7 +385,7 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 		if _, err := repo.Save(ctx, domain.Paper{UUID: paperUUID, DOI: "10.1000/same-paper", Title: "Test Paper"}); err != nil {
 			t.Fatal(err)
 		}
-		if exists, err := service.PDFExists(ctx, "pdf/"+paperUUID+".pdf"); err != nil || exists {
+		if exists, err := service.PDFExists(ctx, "papers/"+paperUUID+"/upload.pdf"); err != nil || exists {
 			t.Fatalf("PDFExists before upload = %v, %v", exists, err)
 		}
 		content := "%PDF-1.4\n" + paperUUID
@@ -396,15 +396,16 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if storageKey != "pdf/"+paperUUID+".pdf" {
+		if storageKey != "papers/"+paperUUID+"/upload.pdf" {
 			t.Fatalf("unexpected storage key: %s", storageKey)
 		}
 	}
 	for _, paperUUID := range paperUUIDs {
-		if exists, err := service.PDFExists(ctx, "pdf/"+paperUUID+".pdf"); err != nil || !exists {
+		storageKey := "papers/" + paperUUID + "/upload.pdf"
+		if exists, err := service.PDFExists(ctx, storageKey); err != nil || !exists {
 			t.Fatalf("PDFExists after upload = %v, %v", exists, err)
 		}
-		object, err := service.OpenPDF(ctx, "pdf/"+paperUUID+".pdf")
+		object, err := service.OpenPDF(ctx, storageKey)
 		if err != nil {
 			t.Fatal(err)
 		}

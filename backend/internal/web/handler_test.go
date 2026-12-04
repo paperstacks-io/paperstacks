@@ -316,7 +316,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 			if !strings.Contains(response, `hx-delete="`+stackURL+`/papers/`+paperUUID+`/pdf"`) {
 				t.Fatalf("missing stack-scoped PDF removal URL: %s", response)
 			}
-			if paper.PDFStorageKey != "pdf/"+paperUUID+".pdf" || string(store.body) != tt.content ||
+			if paper.PDFStorageKey != "papers/"+paperUUID+"/upload.pdf" || string(store.body) != tt.content ||
 				store.input.Metadata["filename"] != "paper.pdf" || store.input.Size != int64(len(tt.content)) ||
 				store.input.ContentType != paperDomain.PDFContentType {
 				t.Fatalf("PDF upload did not preserve content, metadata, or attachment: paper=%+v, input=%+v", paper, store.input)

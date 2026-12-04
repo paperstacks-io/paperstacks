@@ -99,27 +99,29 @@ func TestSync(t *testing.T) {
 
 	store := &mockSyncStore{
 		objects: map[string][]byte{
-			"pdf/01-existing.pdf":       []byte("%PDF-1.4\n1"),
-			"pdf/01-existing.xml":       []byte("<TEI>existing</TEI>"),
-			"pdf/02-missing.pdf":        []byte("%PDF-1.4\n2"),
-			"pdf/03-dotted.pdf":         []byte("%PDF-1.4\n3"),
-			"pdf/03-dotted.rev1.pdf":    []byte("%PDF-1.4\n3r"),
-			"pdf/03-dotted.rev1.xml":    []byte("<TEI>existing</TEI>"),
-			"pdf/04-orphan.xml":         []byte("<TEI>orphan</TEI>"),
-			"pdf/05-last.pdf":           []byte("%PDF-1.4\n5"),
-			"other/ignored-by-pref.pdf": []byte("%PDF-1.4\nother"),
+			"papers/01-existing/fulltext.tei.xml":    []byte("<TEI>existing</TEI>"),
+			"papers/01-existing/metadata.json":       []byte("{}"),
+			"papers/01-existing/upload.pdf":          []byte("%PDF-1.4\n1"),
+			"papers/02-missing/upload.pdf":           []byte("%PDF-1.4\n2"),
+			"papers/03-ignored/attachment.pdf":       []byte("%PDF-1.4\n3"),
+			"papers/03-ignored/nested/upload.pdf":    []byte("%PDF-1.4\n3n"),
+			"papers/04-orphan/fulltext.tei.xml":      []byte("<TEI>orphan</TEI>"),
+			"papers/05-last/nested/fulltext.tei.xml": []byte("<TEI>nested</TEI>"),
+			"papers/05-last/upload.pdf":              []byte("%PDF-1.4\n5"),
+			"pdf/legacy.pdf":                         []byte("%PDF-1.4\nlegacy"),
+			"other/ignored-by-prefix/upload.pdf":     []byte("%PDF-1.4\nother"),
 		},
 	}
 	extractor := &mockExtractor{xml: []byte("<TEI>synced</TEI>")}
 
-	if err := Sync(context.Background(), store, extractor, "pdf/", nil); err != nil {
+	initialCount := len(store.objects)
+	if err := Sync(context.Background(), store, extractor, "papers/", nil); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
 
 	for _, wantXML := range []string{
-		"pdf/02-missing.xml",
-		"pdf/03-dotted.xml",
-		"pdf/05-last.xml",
+		"papers/02-missing/fulltext.tei.xml",
+		"papers/05-last/fulltext.tei.xml",
 	} {
 		got, ok := store.objects[wantXML]
 		if !ok {
@@ -130,11 +132,11 @@ func TestSync(t *testing.T) {
 		}
 	}
 
-	if string(store.objects["pdf/01-existing.xml"]) != "<TEI>existing</TEI>" {
-		t.Fatalf("existing xml was overwritten: %q", string(store.objects["pdf/01-existing.xml"]))
+	if got := string(store.objects["papers/01-existing/fulltext.tei.xml"]); got != "<TEI>existing</TEI>" {
+		t.Fatalf("existing XML was overwritten: %q", got)
 	}
-	if _, ok := store.objects["other/ignored-by-pref.xml"]; ok {
-		t.Fatal("unexpected extraction outside prefix")
+	if got := len(store.objects) - initialCount; got != 2 {
+		t.Fatalf("created %d XML objects, want 2", got)
 	}
 }
 
@@ -143,20 +145,20 @@ func TestSyncContinuesOnSingleError(t *testing.T) {
 
 	store := &mockSyncStore{
 		objects: map[string][]byte{
-			"pdf/1-bad.pdf":  []byte("corrupt"),
-			"pdf/2-good.pdf": []byte("%PDF-1.4\ngood"),
+			"papers/1-bad/upload.pdf":  []byte("corrupt"),
+			"papers/2-good/upload.pdf": []byte("%PDF-1.4\ngood"),
 		},
 	}
 
-	if err := Sync(context.Background(), store, conditionalExtractor{}, "pdf/", nil); err != nil {
+	if err := Sync(context.Background(), store, conditionalExtractor{}, "papers/", nil); err != nil {
 		t.Fatalf("Sync() error = %v, want nil", err)
 	}
 
-	if _, ok := store.objects["pdf/1-bad.xml"]; ok {
+	if _, ok := store.objects["papers/1-bad/fulltext.tei.xml"]; ok {
 		t.Fatal("did not expect XML for failing PDF")
 	}
-	if _, ok := store.objects["pdf/2-good.xml"]; !ok {
-		t.Fatal("expected pdf/2-good.xml to be created after recovering from error")
+	if _, ok := store.objects["papers/2-good/fulltext.tei.xml"]; !ok {
+		t.Fatal("expected XML for the valid PDF after the extraction error")
 	}
 }
 
@@ -165,7 +167,7 @@ func TestSyncStopsOnContextCancel(t *testing.T) {
 
 	store := &mockSyncStore{
 		objects: map[string][]byte{
-			"pdf/1.pdf": []byte("%PDF-1.4"),
+			"papers/1/upload.pdf": []byte("%PDF-1.4"),
 		},
 	}
 	extractor := &mockExtractor{xml: []byte("<TEI/>")}
@@ -173,7 +175,7 @@ func TestSyncStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if err := Sync(ctx, store, extractor, "pdf/", nil); !errors.Is(err, context.Canceled) {
+	if err := Sync(ctx, store, extractor, "papers/", nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Sync() error = %v, want %v", err, context.Canceled)
 	}
 }

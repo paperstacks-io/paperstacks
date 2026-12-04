@@ -28,7 +28,7 @@ func (s *PaperService) UploadPDF(
 		return "", err
 	}
 
-	storageKey := fmt.Sprintf("pdf/%s.pdf", opts.PaperUUID)
+	storageKey := fmt.Sprintf("papers/%s/upload.pdf", opts.PaperUUID)
 
 	_, err = s.storage.Put(ctx, objectstorage.PutObjectInput{
 		Key:         storageKey,
