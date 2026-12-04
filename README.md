@@ -1,6 +1,17 @@
 <div align="center">
-    <img src="https://paperstacks.io/img/logo-300.png" alt="PaperStacks Logo" height="150"/>
-    <img src="https://paperstacks.io/img/text.png" alt="PaperStacks Logo" width="600"/>
+    <!--
+    Command used to create the logo:
+    magick -size 600x200 xc:none \
+    -fill white \
+    -draw 'roundrectangle 0,0 599,199 25,25' \
+    -fill '#333333' \
+    -font './HelveticaNeue-Thin.ttf' -kerning 12 \
+    -pointsize 63 \
+    -gravity center \
+    -annotate 0 'paperstacks.io' \
+    paperstacks.png
+    -->
+    <img src="logo.png" alt="paperstacks Logo" />
 </div>
 
 ## Find, stack, sort, and share papers for your research
