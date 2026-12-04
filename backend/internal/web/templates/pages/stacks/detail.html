@@ -181,8 +181,10 @@
                 data-uuid="{{ .UUID }}"
                 class="cursor-pointer"
                 hx-get="/stacks/{{ $.Stack.UUID }}/papers/{{ .UUID }}"
-                hx-target:inherited="#stack-paper-info"
-                hx-swap:inherited="innerHTML"
+                hx-trigger="stack-paper-select"
+                hx-target="#stack-paper-info"
+                hx-swap="innerHTML"
+                hx-sync="#stack-paper-info:replace"
               >
                 <td>
                   <div class="flex items-center gap-3">
@@ -308,25 +310,21 @@
 </section>
 <script>
   ;(() => {
-    const form = document.querySelector("[data-stack-paper-filter]")
-    const tbody = document.querySelector("[data-stack-paper-results]")
-    if (!form || !tbody || form.dataset.stackPaperFilterInitialized === "true") return
-
-    form.dataset.stackPaperFilterInitialized = "true"
-
-    const drawerToggle = document.getElementById("stack-details-toggle")
-    const drawerOpen = document.getElementById("stack-details-open")
-    const drawerPanel = document.getElementById("stack-details")
+    const page = document.currentScript.closest("#page-shell")
+    const form = page.querySelector("[data-stack-paper-filter]")
+    const tbody = page.querySelector("[data-stack-paper-results]")
+    const drawerToggle = page.querySelector("#stack-details-toggle")
+    const drawerOpen = page.querySelector("#stack-details-open")
+    const drawerPanel = page.querySelector("#stack-details")
     let drawerOpener = drawerOpen
 
     function openDrawer(opener) {
-      if (drawerToggle.checked) return
-
       drawerOpener = opener
       drawerToggle.checked = true
       drawerOpen.setAttribute("aria-expanded", "true")
       drawerPanel.inert = false
-      drawerPanel.focus()
+      drawerPanel.focus({ preventScroll: true })
+      drawerPanel.scrollIntoView({ block: "nearest", inline: "nearest" })
     }
 
     function closeDrawer(opener = drawerOpener) {
@@ -346,7 +344,7 @@
 
     const searchInput = form.querySelector("[data-stack-paper-search]")
     const sortSelect = form.querySelector("[data-stack-paper-sort]")
-    const visibleCount = document.querySelector("[data-stack-paper-visible-count]")
+    const visibleCount = page.querySelector("[data-stack-paper-visible-count]")
     const params = new URLSearchParams(window.location.search)
     searchInput.value = params.get("search") || ""
     const sortQueryParam = params.get("sortBy")
@@ -373,7 +371,12 @@
       if (control && !control.matches("[data-stack-paper-details]")) return
 
       const selected = event.target.closest("[data-stack-paper-row]")
-      if (!selected) return
+      if (selected) htmx.trigger(selected, "stack-paper-select")
+    })
+
+    tbody.addEventListener("htmx:after:swap", (event) => {
+      const selected = event.target
+      if (!selected.matches("[data-stack-paper-row]")) return
 
       for (const { element } of rows) {
         element.classList.toggle("bg-neutral-content", element === selected)
