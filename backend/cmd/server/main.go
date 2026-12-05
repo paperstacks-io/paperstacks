@@ -88,7 +88,6 @@ func run(
 		stackService = stackApp.NewStackService(stackMem.NewRepository(paperService), paperService)
 	}
 
-	doiService := doiApp.NewDOIService(nil)
 	userProvisioner := userApp.NewUserProvisioner(userService, stackService)
 	sessionService := commonauth.NewHankoSessionService(cfg.HankoAPIURL, userProvisioner, http.DefaultClient)
 
@@ -97,12 +96,15 @@ func run(
 		return err
 	}
 
-	apiMux := http.NewServeMux()
-	paperHttp.AddPaperRoute(apiMux, logger, paperService, sessionService)
-	doiHttp.AddDOIRoute(apiMux, logger, doiService, sessionService)
-	userHttp.AddUserRoute(apiMux, logger, userService, stackService, sessionService)
-	stackHttp.AddStackRoute(apiMux, logger, stackService, sessionService)
-	rootMux.Handle("/api/", http.StripPrefix("/api", apiMux))
+	if cfg.FeatureAPIEnabled {
+		doiService := doiApp.NewDOIService(nil)
+		apiMux := http.NewServeMux()
+		paperHttp.AddPaperRoute(apiMux, logger, paperService, sessionService)
+		doiHttp.AddDOIRoute(apiMux, logger, doiService, sessionService)
+		userHttp.AddUserRoute(apiMux, logger, userService, stackService, sessionService)
+		stackHttp.AddStackRoute(apiMux, logger, stackService, sessionService)
+		rootMux.Handle("/api/", http.StripPrefix("/api", apiMux))
+	}
 
 	httpServer := &http.Server{
 		Addr:         net.JoinHostPort(cfg.Host, cfg.Port),
@@ -132,7 +134,11 @@ func run(
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\tStarting server:")
 	fmt.Fprintln(tw, "\tFrontend: \thttp://"+cfg.Host+":"+cfg.Port+"/")
-	fmt.Fprintln(tw, "\tAPI: \thttp://"+cfg.Host+":"+cfg.Port+"/api/")
+	if cfg.FeatureAPIEnabled {
+		fmt.Fprintln(tw, "\tAPI: \thttp://"+cfg.Host+":"+cfg.Port+"/api/")
+	} else {
+		fmt.Fprintln(tw, "\tAPI: \tDisabled via feature flag")
+	}
 	fmt.Fprintln(tw)
 	_ = tw.Flush()
 
