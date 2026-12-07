@@ -63,10 +63,10 @@ func (s *PaperService) DeletePDF(ctx context.Context, paperUUID string) error {
 	if err != nil {
 		return err
 	}
-	if paper.PDFStorageKey == "" {
+	if paper.StorageKeyPDF == "" {
 		return nil
 	}
-	if err := s.storage.Delete(ctx, paper.PDFStorageKey); err != nil {
+	if err := s.storage.Delete(ctx, paper.StorageKeyPDF); err != nil {
 		return fmt.Errorf("failed to delete stored PDF: %w", err)
 	}
 	if err := s.detachPDF(ctx, paper.UUID); err != nil {

@@ -7,7 +7,7 @@ import (
 )
 
 // Paper represents a scientific publication with bibliographic metadata,
-// authors, and an associated PDF.
+// authors, and associated files.
 type Paper struct {
 	// UUID (Version 4) is uniquely identifies a paper across the whole application
 	UUID string
@@ -46,8 +46,14 @@ type Paper struct {
 	// Type classifies the bibliographic kind of the Paper.
 	Type PublicationType
 
-	// PDFStorageKey contains the object storage key of the paper's PDF.
-	PDFStorageKey string
+	// StorageKeyPDF contains the object storage key of the paper's PDF.
+	StorageKeyPDF string
+
+	// StorageKeyAnnotatedPDF contains the object storage key of the annotated PDF.
+	StorageKeyAnnotatedPDF string
+
+	// StorageKeyFulltextTEI contains the object storage key of the full text in TEI format.
+	StorageKeyFulltextTEI string
 
 	// Metadata contains detailed bibliographic metadata for the publication.
 	Metadata Metadata
@@ -73,7 +79,9 @@ func (p Paper) Normalize() Paper {
 		p.Authors[i] = p.Authors[i].Normalize()
 	}
 
-	p.PDFStorageKey = strings.TrimSpace(p.PDFStorageKey)
+	p.StorageKeyPDF = strings.TrimSpace(p.StorageKeyPDF)
+	p.StorageKeyAnnotatedPDF = strings.TrimSpace(p.StorageKeyAnnotatedPDF)
+	p.StorageKeyFulltextTEI = strings.TrimSpace(p.StorageKeyFulltextTEI)
 
 	for i := range p.Keywords {
 		p.Keywords[i] = strings.TrimSpace(p.Keywords[i])

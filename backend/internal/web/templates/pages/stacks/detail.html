@@ -216,7 +216,7 @@
                     <div class="tooltip" data-tip="Open">
                       <!-- prettier-ignore -->
                       <a 
-                        {{ if not .PDFStorageKey }} disabled {{ end }}
+                        {{ if not .StorageKeyPDF }} disabled {{ end }}
                         class="btn btn-ghost btn-xs"
                         type="button"
                         href="/papers/{{ .UUID }}/pdf/viewer"

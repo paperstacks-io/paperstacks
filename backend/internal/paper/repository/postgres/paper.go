@@ -23,7 +23,9 @@ const paperColumns = `
 	publication_status_timestamp,
 	abstract,
 	keywords,
-	pdf_storage_key,
+	storage_key_pdf,
+	storage_key_annotated_pdf,
+	storage_key_fulltext_tei,
 	created_at,
 	updated_at
 `
@@ -49,7 +51,8 @@ func scanPaper(row pgx.Row) (domain.Paper, error) {
 	err := row.Scan(
 		&d.UUID, &d.DOI, &d.Title, &d.TitleShort,
 		&d.Year, &d.Month, &d.Day, &d.Type, &d.PublicationStatus,
-		&d.StatusTimestamp, &d.Abstract, &d.Keywords, &d.PDFStorageKey,
+		&d.StatusTimestamp, &d.Abstract, &d.Keywords, &d.StorageKeyPDF,
+		&d.StorageKeyAnnotatedPDF, &d.StorageKeyFulltextTEI,
 		&d.CreatedAt, &d.UpdatedAt,
 	)
 	if err != nil {
@@ -97,11 +100,13 @@ func insertPaper(ctx context.Context, tx pgx.Tx, paper *domain.Paper) error {
 	if err != nil {
 		return err
 	}
+	args = append(args, nullString(paper.StorageKeyAnnotatedPDF), nullString(paper.StorageKeyFulltextTEI))
 	err = tx.QueryRow(ctx, `
 		INSERT INTO public.paper (
 			uuid, doi, title, title_short, publication_year, publication_month, publication_day,
-			paper_type, publication_status, publication_status_timestamp, abstract, keywords
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			paper_type, publication_status, publication_status_timestamp, abstract, keywords,
+			storage_key_annotated_pdf, storage_key_fulltext_tei
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING created_at, updated_at`, args...).Scan(&paper.CreatedAt, &paper.UpdatedAt)
 	if err != nil {
 		return err

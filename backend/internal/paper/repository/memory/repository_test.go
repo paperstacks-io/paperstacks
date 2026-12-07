@@ -13,6 +13,8 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository()
 	paper := domain.Paper{UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
+	paper.StorageKeyAnnotatedPDF = "pdf/annotated.pdf"
+	paper.StorageKeyFulltextTEI = "tei/fulltext.xml"
 	want, err := repo.Save(ctx, paper)
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +25,7 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err := repo.AttachPDF(ctx, paper.UUID, "pdf/test.pdf"); err != nil {
 		t.Fatal(err)
 	}
-	want.PDFStorageKey = "pdf/test.pdf"
+	want.StorageKeyPDF = "pdf/test.pdf"
 	got, err := repo.GetByUUID(ctx, paper.UUID)
 	if !got.UpdatedAt.After(want.UpdatedAt) {
 		t.Fatalf("attaching PDF did not advance UpdatedAt: %v", got.UpdatedAt)
@@ -34,6 +36,8 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	}
 
 	paper.Title = "Edited"
+	paper.StorageKeyAnnotatedPDF = ""
+	paper.StorageKeyFulltextTEI = ""
 	if err := repo.Update(ctx, paper.UUID, paper); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +61,7 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err := repo.Update(ctx, paper.UUID, got); err != nil {
 		t.Fatal(err)
 	}
-	want.PDFStorageKey = ""
+	want.StorageKeyPDF = ""
 	got, err = repo.GetByUUID(ctx, paper.UUID)
 	if !got.UpdatedAt.After(detached.UpdatedAt) {
 		t.Fatalf("stale edit did not advance UpdatedAt: %v", got.UpdatedAt)

@@ -9,21 +9,23 @@ import (
 
 // paperDAO represents a database row. SQL nullability stays out of the domain.
 type paperDAO struct {
-	UUID              string
-	DOI               pgtype.Text
-	Title             pgtype.Text
-	TitleShort        pgtype.Text
-	Year              pgtype.Int2
-	Month             pgtype.Int2
-	Day               pgtype.Int2
-	Type              pgtype.Text
-	PublicationStatus pgtype.Text
-	StatusTimestamp   pgtype.Timestamptz
-	Abstract          pgtype.Text
-	Keywords          []string
-	PDFStorageKey     pgtype.Text
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	UUID                   string
+	DOI                    pgtype.Text
+	Title                  pgtype.Text
+	TitleShort             pgtype.Text
+	Year                   pgtype.Int2
+	Month                  pgtype.Int2
+	Day                    pgtype.Int2
+	Type                   pgtype.Text
+	PublicationStatus      pgtype.Text
+	StatusTimestamp        pgtype.Timestamptz
+	Abstract               pgtype.Text
+	Keywords               []string
+	StorageKeyPDF          pgtype.Text
+	StorageKeyAnnotatedPDF pgtype.Text
+	StorageKeyFulltextTEI  pgtype.Text
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 func (d paperDAO) domain() domain.Paper {
@@ -38,7 +40,9 @@ func (d paperDAO) domain() domain.Paper {
 		PublicationStatusTimestamp: formatTimestamp(d.StatusTimestamp),
 		Abstract:                   d.Abstract.String,
 		Keywords:                   d.Keywords,
-		PDFStorageKey:              d.PDFStorageKey.String,
+		StorageKeyPDF:              d.StorageKeyPDF.String,
+		StorageKeyAnnotatedPDF:     d.StorageKeyAnnotatedPDF.String,
+		StorageKeyFulltextTEI:      d.StorageKeyFulltextTEI.String,
 		CreatedAt:                  d.CreatedAt.UTC(),
 		UpdatedAt:                  d.UpdatedAt.UTC(),
 	}

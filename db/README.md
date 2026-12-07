@@ -14,7 +14,6 @@ To reinitialize a disposable local database after changing the init scripts,
 remove its volumes with `docker compose -f deploy/compose.yaml down -v` and
 start the database again.
 
-
 ## Backend connection
 
 Set `DATABASE_URL` with the `app_rw` user and omit the password. The server,

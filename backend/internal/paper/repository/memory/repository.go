@@ -87,7 +87,9 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 					}
 				}
 			}
-			paper.PDFStorageKey = item.PDFStorageKey
+			paper.StorageKeyPDF = item.StorageKeyPDF
+			paper.StorageKeyAnnotatedPDF = item.StorageKeyAnnotatedPDF
+			paper.StorageKeyFulltextTEI = item.StorageKeyFulltextTEI
 			paper.CreatedAt = item.CreatedAt
 			paper.UpdatedAt = time.Now().UTC()
 			r.data[i] = paper
@@ -104,7 +106,7 @@ func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string
 
 	for i, item := range r.data {
 		if item.UUID == uuid {
-			r.data[i].PDFStorageKey = storageKey
+			r.data[i].StorageKeyPDF = storageKey
 			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
 		}

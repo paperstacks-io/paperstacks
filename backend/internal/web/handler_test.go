@@ -164,10 +164,10 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 				if !strings.Contains(response, tt.wantError) || rr.Header().Get("HX-Retarget") != "#toast-host" || rr.Header().Get("HX-Reswap") != "innerHTML" {
 					t.Fatalf("expected error toast containing %q: headers=%v body=%s", tt.wantError, rr.Header(), response)
 				}
-				if updated.PDFStorageKey != "pdf/test.pdf" {
+				if updated.StorageKeyPDF != "pdf/test.pdf" {
 					t.Fatal("failed request detached PDF")
 				}
-			} else if updated.PDFStorageKey != "" || !strings.Contains(response, `id="paper-pdf-`+paperUUID+`"`) ||
+			} else if updated.StorageKeyPDF != "" || !strings.Contains(response, `id="paper-pdf-`+paperUUID+`"`) ||
 				!strings.Contains(response, `hx-put="/stacks/`+stackUUID+`/papers/`+paperUUID+`/pdf"`) ||
 				!strings.Contains(response, `type="file"`) || strings.Contains(response, "Download") || strings.Contains(response, "hx-delete") || rr.Header().Get("HX-Retarget") != "" {
 				t.Fatalf("expected upload section after removal: paper=%+v body=%s", updated, response)
@@ -284,8 +284,8 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				if tt.existingPDF {
 					wantKey = "pdf/existing.pdf"
 				}
-				if paper.PDFStorageKey != wantKey {
-					t.Fatalf("failed upload changed PDF key: got %q, want %q", paper.PDFStorageKey, wantKey)
+				if paper.StorageKeyPDF != wantKey {
+					t.Fatalf("failed upload changed PDF key: got %q, want %q", paper.StorageKeyPDF, wantKey)
 				}
 				if (tt.noAuth || tt.forbidden || tt.missingStack || tt.notInStack) && store.input.Key != "" {
 					t.Fatal("unauthorized upload reached object storage")
@@ -316,7 +316,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 			if !strings.Contains(response, `hx-delete="`+stackURL+`/papers/`+paperUUID+`/pdf"`) {
 				t.Fatalf("missing stack-scoped PDF removal URL: %s", response)
 			}
-			if paper.PDFStorageKey != "papers/"+paperUUID+"/upload.pdf" || string(store.body) != tt.content ||
+			if paper.StorageKeyPDF != "papers/"+paperUUID+"/upload.pdf" || string(store.body) != tt.content ||
 				store.input.Metadata["filename"] != "paper.pdf" || store.input.Size != int64(len(tt.content)) ||
 				store.input.ContentType != paperDomain.PDFContentType {
 				t.Fatalf("PDF upload did not preserve content, metadata, or attachment: paper=%+v, input=%+v", paper, store.input)
