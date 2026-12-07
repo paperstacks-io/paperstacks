@@ -213,19 +213,8 @@
                 <td>{{ .PublicationDate }}</td>
                 <td class="text-right">
                   <div class="flex">
-                    <div class="tooltip" data-tip="Open">
-                      <!-- prettier-ignore -->
-                      <a 
-                        {{ if not .StorageKeyPDF }} disabled {{ end }}
-                        class="btn btn-ghost btn-xs"
-                        type="button"
-                        href="/papers/{{ .UUID }}/pdf/viewer"
-                        target="_blank" >
-                        <svg
-                          data-src="https://unpkg.com/heroicons/24/outline/document.svg"
-                          class="h-4 w-4 opacity-50"
-                        ></svg>
-                      </a>
+                    <div id="stack-paper-pdf-{{ .UUID }}" class="tooltip" data-tip="Open">
+                      {{ template "stacks/partials/paper-pdf-link" . }}
                     </div>
 
                     <div class="tooltip" data-tip="Remove">

@@ -277,7 +277,8 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 			response := strings.TrimSpace(rr.Body.String())
 			if tt.wantStatus != http.StatusOK {
 				if rr.Header().Get("HX-Retarget") != "#toast-host" || rr.Header().Get("HX-Reswap") != "innerHTML" ||
-					!strings.Contains(response, "alert-error") || strings.Contains(response, "<form") || strings.Contains(response, "aria-invalid") {
+					!strings.Contains(response, "alert-error") || strings.Contains(response, "<form") ||
+					strings.Contains(response, "aria-invalid") || strings.Contains(response, "hx-swap-oob") {
 					t.Fatalf("expected error toast preserving PDF section: headers=%v body=%s", rr.Header(), response)
 				}
 				wantKey := ""
@@ -292,15 +293,21 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				}
 				return
 			}
-			if !strings.HasPrefix(response, `<div id="paper-files"`) || !strings.Contains(response, `id="paper-pdf-`+paperUUID+`"`) || !strings.HasSuffix(response, "</div>") {
-				t.Fatalf("response is not the PDF section: %s", response)
+			files, listUpdate, found := strings.Cut(response, `<div hx-swap-oob="innerHTML:#stack-paper-pdf-`+paperUUID+`">`)
+			if !found || !strings.Contains(listUpdate, `href="/papers/`+paperUUID+`/pdf/viewer"`) ||
+				strings.Contains(listUpdate, "aria-disabled") || strings.Count(response, "hx-swap-oob") != 1 {
+				t.Fatalf("response does not enable the paper's PDF link: %s", response)
+			}
+			if !strings.HasPrefix(files, `<div id="paper-files"`) || !strings.Contains(files, `id="paper-pdf-`+paperUUID+`"`) ||
+				!strings.HasSuffix(strings.TrimSpace(files), "</div>") {
+				t.Fatalf("response is missing the PDF section: %s", response)
 			}
 			for _, header := range []string{"HX-Location", "HX-Retarget", "HX-Reswap"} {
 				if rr.Header().Get(header) != "" {
 					t.Fatalf("unexpected %s", header)
 				}
 			}
-			if strings.Contains(response, "hx-swap-oob") || strings.Contains(response, "Paper Metadata") {
+			if strings.Contains(response, "Paper Metadata") {
 				t.Fatalf("response contains unrelated content: %s", response)
 			}
 			if !strings.Contains(response, "<form") ||
@@ -367,6 +374,14 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 			tt.handler.ServeHTTP(rr, req)
 			if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), tt.want) {
 				t.Fatalf("response = %d %s, want stack-scoped URL %s", rr.Code, rr.Body.String(), tt.want)
+			}
+			if tt.name == "detail page" {
+				body := rr.Body.String()
+				if !strings.Contains(body, `id="stack-paper-pdf-`+paper.UUID+`"`) ||
+					!strings.Contains(body, `aria-disabled="true"`) ||
+					strings.Contains(body, `href="/papers/`+paper.UUID+`/pdf/viewer"`) {
+					t.Fatalf("detail page does not render a disabled PDF link: %s", body)
+				}
 			}
 		})
 	}
