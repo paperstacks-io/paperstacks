@@ -631,10 +631,9 @@ func handleStackVisibilityUpdate(
 	})
 }
 
-func renderPaperPDFSection(w http.ResponseWriter, tmpl *template.Template, status int, data paperInfoData) error {
+func renderPaperPDFSection(w http.ResponseWriter, tmpl *template.Template, templateName string, data paperInfoData) error {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	return tmpl.ExecuteTemplate(w, "stacks/partials/paper-files", data)
+	return tmpl.ExecuteTemplate(w, templateName, data)
 }
 
 func handlePaperUploadPDF(
@@ -724,7 +723,7 @@ func handlePaperUploadPDF(
 			return
 		}
 
-		if err := renderPaperPDFSection(w, tmpl, http.StatusOK, data); err != nil {
+		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-pdf-upload-result", data); err != nil {
 			logger.Error("render PDF section after upload", "paperUUID", paperUUID, "error", err.Error())
 		}
 	})
@@ -781,7 +780,7 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		if err := renderPaperPDFSection(w, tmpl, http.StatusOK, data); err != nil {
+		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-files", data); err != nil {
 			logger.Error("render PDF section after removal", "paperUUID", paperUUID, "error", err.Error())
 		}
 	})
