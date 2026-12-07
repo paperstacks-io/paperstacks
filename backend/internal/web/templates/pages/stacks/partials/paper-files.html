@@ -52,30 +52,3 @@
   </div>
 </div>
 {{ end }}
-
-{{ define "stacks/partials/paper-pdf-link" }}
-<!-- prettier-ignore -->
-<a
-  class="btn btn-ghost btn-xs"
-  aria-label="Open PDF"
-  {{ if .StorageKeyPDF }}
-  href="/papers/{{ .UUID }}/pdf/viewer"
-  target="_blank"
-  {{ else }}
-  aria-disabled="true"
-  {{ end }}
->
-  <svg
-    data-src="https://unpkg.com/heroicons/24/outline/document.svg"
-    class="h-4 w-4 opacity-50"
-    aria-hidden="true"
-  ></svg>
-</a>
-{{ end }}
-
-{{ define "stacks/partials/paper-pdf-upload-result" }}
-{{ template "stacks/partials/paper-files" . }}
-<div hx-swap-oob="innerHTML:#stack-paper-pdf-{{ .UUID }}">
-  {{ template "stacks/partials/paper-pdf-link" . }}
-</div>
-{{ end }}
