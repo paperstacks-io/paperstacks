@@ -65,7 +65,7 @@ func run(
 		extractor := pdfextractor.NewGrobidClient(cfg.GrobidURL, nil)
 		err := extractor.Check(ctx)
 		if err != nil {
-			logger.Error("PDF Extractor configured but not reachable", "URL", cfg.GrobidURL)
+			logger.Info("PDF extractor is currently unreachable", "URL", cfg.GrobidURL, "error", err)
 		}
 		teiExtractor = extractor
 	}
