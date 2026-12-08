@@ -219,7 +219,7 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 				}
 			}
 			store := &deletePDFTestStore{err: tt.storeErr}
-			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, false)
+			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, false, false)
 			req := newStackPaperRemoveRequest(t, stackUUID, paperUUID, "owner", "owner@example.com")
 			if tt.noAuth {
 				req = req.WithContext(context.Background())
@@ -296,7 +296,7 @@ func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
 			}
 			store := &deletePDFTestStore{err: tt.storeErr}
 			mux := http.NewServeMux()
-			if err := AddRoute(mux, config.Config{}, testLogger(), paperApp.NewPaperService(repo, store), stackService, nil, nil); err != nil {
+			if err := AddRoute(mux, config.Config{FeaturePDFExtractorEnabled: true}, testLogger(), paperApp.NewPaperService(repo, store), stackService, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -314,6 +314,7 @@ func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
 				wantAnnotated = ""
 				if !strings.Contains(body, `id="paper-files"`) ||
 					!strings.Contains(body, `hx-delete="`+pdfURL+`"`) ||
+					!strings.Contains(body, `href="/papers/`+paperUUID+`/pdf/extracted/viewer"`) ||
 					strings.Contains(body, "Revert to original PDF") {
 					t.Fatalf("expected the original PDF controls after reverting: %s", body)
 				}
@@ -389,7 +390,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			handler := handlePaperUploadPDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService)
+			handler := handlePaperUploadPDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, true)
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)
 			file, err := writer.CreateFormFile(tt.field, "paper.pdf")
@@ -464,7 +465,8 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				t.Fatalf("form does not replace the PDF section: %s", response)
 			}
 			if strings.Contains(response, `type="file"`) || !strings.Contains(response, "Open") ||
-				!strings.Contains(response, `href="/papers/`+paperUUID+`/pdf"`) {
+				!strings.Contains(response, `href="/papers/`+paperUUID+`/pdf"`) ||
+				!strings.Contains(response, `href="/papers/`+paperUUID+`/pdf/extracted/viewer"`) {
 				t.Fatalf("unexpected PDF controls: %s", response)
 			}
 
@@ -510,7 +512,7 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 		},
 		{
 			name:    "paper partial",
-			handler: handleStackPaperPartial(testLogger(), tmpl, paperApp.NewPaperService(repo, nil), "stacks/partials/paper-info"),
+			handler: handleStackPaperPartial(testLogger(), tmpl, paperApp.NewPaperService(repo, nil), "stacks/partials/paper-info", false),
 			want:    `hx-put="/stacks/` + stackUUID + `/papers/` + paper.UUID + `/pdf"`,
 		},
 	} {
@@ -532,6 +534,31 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPaperFilesExtractionFlag(t *testing.T) {
+	const paperUUID = "11111111-1111-4111-8111-111111111111"
+	const stackUUID = "22222222-2222-4222-8222-222222222222"
+	const extractionLink = `href="/papers/` + paperUUID + `/pdf/extracted/viewer"`
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: "pdf/original.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, enabled := range []bool{false, true} {
+		mux := http.NewServeMux()
+		if err := AddRoute(mux, config.Config{FeaturePDFExtractorEnabled: enabled}, testLogger(), paperApp.NewPaperService(repo, nil), nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/stacks/"+stackUUID+"/papers/"+paperUUID, nil)
+		req = req.WithContext(commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true}))
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		shown := strings.Contains(res.Body.String(), extractionLink)
+		if res.Code != http.StatusOK || shown != enabled {
+			t.Errorf("feature flag = %t: status = %d, extraction link shown = %t", enabled, res.Code, shown)
+		}
 	}
 }
 

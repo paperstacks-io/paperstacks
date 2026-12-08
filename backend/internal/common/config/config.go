@@ -21,7 +21,8 @@ type Config struct {
 	GrobidURL            string
 	ObjectStorage        objectstorage.Config
 
-	FeatureAPIEnabled bool
+	FeatureAPIEnabled          bool
+	FeaturePDFExtractorEnabled bool
 }
 
 // New loads configuration from environment variables and applies defaults.
@@ -41,7 +42,8 @@ func New() Config {
 			Bucket:          getEnvOrDefault("S3_BUCKET", ""),
 		},
 
-		FeatureAPIEnabled: getEnvOrDefault("FEATURE_API_ENABLED", "true") == "true",
+		FeatureAPIEnabled:          getEnvOrDefault("FEATURE_API_ENABLED", "true") == "true",
+		FeaturePDFExtractorEnabled: getEnvOrDefault("FEATURE_PDF_EXTRACTOR_ENABLED", "false") == "true",
 	}
 }
 

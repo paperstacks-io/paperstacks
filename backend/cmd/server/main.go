@@ -61,7 +61,7 @@ func run(
 	}
 
 	var teiExtractor pdfextractor.Extractor
-	if cfg.GrobidURL != "" {
+	if cfg.FeaturePDFExtractorEnabled && cfg.GrobidURL != "" {
 		extractor := pdfextractor.NewGrobidClient(cfg.GrobidURL, nil)
 		err := extractor.Check(ctx)
 		if err != nil {
@@ -189,6 +189,9 @@ func banner(w io.Writer, cfg config.Config) {
 	}
 
 	grobidStatus := cmp.Or(cfg.GrobidURL, notConfigured)
+	if !cfg.FeaturePDFExtractorEnabled {
+		grobidStatus += " (disabled via feature flag)"
+	}
 
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 

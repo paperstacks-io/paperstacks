@@ -91,8 +91,9 @@ type stacksPageData struct {
 
 type paperInfoData struct {
 	paperDomain.Paper
-	StackUUID      string
-	PDFUnavailable bool
+	StackUUID                  string
+	PDFUnavailable             bool
+	FeaturePDFExtractorEnabled bool
 }
 
 func handleStacksDetailPage(
@@ -341,6 +342,7 @@ func handleStackPaperPartial(
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
 	templateName string,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -365,7 +367,9 @@ func handleStackPaperPartial(
 		}
 
 		if err := tmpl.ExecuteTemplate(w, templateName, paperInfoData{
-			Paper: paper, StackUUID: r.PathValue("stackUUID"),
+			Paper:                      paper,
+			StackUUID:                  r.PathValue("stackUUID"),
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
 		}); err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		}
@@ -641,12 +645,15 @@ func handlePaperUploadPDF(
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
 	stackService *stackApp.StackService,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stackUUID := r.PathValue("stackUUID")
 		paperUUID := r.PathValue("paperUUID")
 		data := paperInfoData{
-			Paper: paperDomain.Paper{UUID: paperUUID}, StackUUID: stackUUID,
+			Paper:                      paperDomain.Paper{UUID: paperUUID},
+			StackUUID:                  stackUUID,
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
 		}
 
 		renderError := func(status int, message string) {
@@ -735,6 +742,7 @@ func handlePaperDeletePDF(
 	paperService *paperApp.PaperService,
 	stackService *stackApp.StackService,
 	annotatedOnly bool,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stackUUID := r.PathValue("stackUUID")
@@ -777,7 +785,11 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		data := paperInfoData{Paper: paperDomain.Paper{UUID: paperUUID}, StackUUID: stackUUID}
+		data := paperInfoData{
+			Paper:                      paperDomain.Paper{UUID: paperUUID},
+			StackUUID:                  stackUUID,
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
+		}
 		data.Paper, err = paperService.GetByUUID(r.Context(), paperUUID)
 		if err != nil {
 			logger.Error("get paper after PDF removal", "paperUUID", paperUUID, "error", err.Error())
