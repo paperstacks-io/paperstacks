@@ -8,6 +8,7 @@ import (
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
 )
 
 const (
@@ -17,14 +18,16 @@ const (
 )
 
 type PaperService struct {
-	repo    domain.Repository
-	storage objectstorage.Store
+	repo         domain.Repository
+	storage      objectstorage.Store
+	teiExtractor pdfextractor.Extractor
 }
 
-func NewPaperService(repo domain.Repository, storage objectstorage.Store) *PaperService {
+func NewPaperService(repo domain.Repository, storage objectstorage.Store, extractor pdfextractor.Extractor) *PaperService {
 	return &PaperService{
-		repo:    repo,
-		storage: storage,
+		repo:         repo,
+		storage:      storage,
+		teiExtractor: extractor,
 	}
 }
 
