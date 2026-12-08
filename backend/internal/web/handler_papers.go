@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/xml"
 	"errors"
 	"html/template"
 	"io"
@@ -13,6 +14,7 @@ import (
 
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	"github.com/paperstacks.io/paperstacks/internal/pdfextractor/tei"
 )
 
 func handlePapersSearch(
@@ -78,6 +80,72 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 		}{
 			pageData: newPageData(r, hankoAPIURL),
 			PDFURL:   "/papers/" + paperUUID.String() + "/pdf",
+		}
+		renderTemplate(w, r, tmpl, data)
+	})
+}
+
+func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, paperService *paperApp.PaperService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
+		if err != nil {
+			http.Error(w, "invalid paper uuid", http.StatusBadRequest)
+			return
+		}
+		ctx := r.Context()
+
+		paper, err := paperService.GetByUUID(ctx, paperUUID.String())
+		if err != nil {
+			if errors.Is(err, paperDomain.ErrPaperNotFound) {
+				http.NotFound(w, r)
+			} else {
+				http.Error(w, "Could not load the paper.", http.StatusInternalServerError)
+			}
+			return
+		}
+
+		key := paper.StorageKeyFulltextTEI
+		if key == "" {
+			if paper.StorageKeyPDF == "" {
+				http.NotFound(w, r)
+				return
+			}
+			key, err = paperService.ExtractPDF(ctx, paperUUID.String())
+			if err != nil {
+				switch {
+				case errors.Is(err, paperApp.ErrPDFExtractionUnavailable):
+					http.Error(w, "PDF extraction is unavailable.", http.StatusServiceUnavailable)
+				case errors.Is(err, paperDomain.ErrPaperNotFound):
+					http.NotFound(w, r)
+				default:
+					http.Error(w, "Could not extract bibliographic data from the PDF.", http.StatusInternalServerError)
+				}
+				return
+			}
+		}
+
+		body, err := paperService.OpenPDFTEI(ctx, key)
+		if err != nil {
+			http.Error(w, "Could not open the extracted bibliographic data.", http.StatusInternalServerError)
+			return
+		}
+		defer body.Close()
+
+		var doc tei.Document
+		if err := xml.NewDecoder(body).Decode(&doc); err != nil {
+			http.Error(w, "Could not read the extracted bibliographic data.", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		data := struct {
+			pageData
+			PaperUUID string
+			TEIDoc    tei.Document
+		}{
+			pageData:  newPageData(r, hankoAPIURL),
+			PaperUUID: paperUUID.String(),
+			TEIDoc:    doc,
 		}
 		renderTemplate(w, r, tmpl, data)
 	})

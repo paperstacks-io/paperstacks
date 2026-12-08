@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	paperHttp "github.com/paperstacks.io/paperstacks/internal/paper/http"
 	paperMem "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	paperPostgres "github.com/paperstacks.io/paperstacks/internal/paper/repository/postgres"
+	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
 	stackApp "github.com/paperstacks.io/paperstacks/internal/stack/application"
 	stackHttp "github.com/paperstacks.io/paperstacks/internal/stack/http"
 	stackMem "github.com/paperstacks.io/paperstacks/internal/stack/repository/memory"
@@ -58,6 +60,16 @@ func run(
 		objectStore = s3Store
 	}
 
+	var teiExtractor pdfextractor.Extractor
+	if cfg.GrobidURL != "" {
+		extractor := pdfextractor.NewGrobidClient(cfg.GrobidURL, nil)
+		err := extractor.Check(ctx)
+		if err != nil {
+			logger.Info("PDF extractor is currently unreachable", "URL", cfg.GrobidURL, "error", err)
+		}
+		teiExtractor = extractor
+	}
+
 	hasDB := cfg.DatabaseURL != ""
 
 	var paperService *paperApp.PaperService
@@ -79,11 +91,11 @@ func run(
 			return fmt.Errorf("ping database: %w", err)
 		}
 
-		paperService = paperApp.NewPaperService(paperPostgres.NewRepository(db), objectStore)
+		paperService = paperApp.NewPaperServiceWithExtras(paperPostgres.NewRepository(db), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userPostgres.NewRepository(db))
 		stackService = stackApp.NewStackService(stackPostgres.NewRepository(db), paperService)
 	} else {
-		paperService = paperApp.NewPaperService(paperMem.NewRepository(), objectStore)
+		paperService = paperApp.NewPaperServiceWithExtras(paperMem.NewRepository(), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userMem.NewRepository())
 		stackService = stackApp.NewStackService(stackMem.NewRepository(paperService), paperService)
 	}
@@ -176,6 +188,8 @@ func banner(w io.Writer, cfg config.Config) {
 		dbStatus = "Configured"
 	}
 
+	grobidStatus := cmp.Or(cfg.GrobidURL, notConfigured)
+
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 
 	fmt.Fprint(tw, bannerLogo)
@@ -186,6 +200,7 @@ func banner(w io.Writer, cfg config.Config) {
 	fmt.Fprintln(tw, "  Hanko API URL:\t"+cfg.HankoAPIURL)
 	fmt.Fprintln(tw, "  Object Storage URL:\t"+storageStatus)
 	fmt.Fprintln(tw, "  Database:\t"+dbStatus)
+	fmt.Fprintln(tw, "  GROBID:\t"+grobidStatus)
 	fmt.Fprintln(tw)
 
 	_ = tw.Flush()

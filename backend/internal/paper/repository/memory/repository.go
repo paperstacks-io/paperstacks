@@ -130,12 +130,31 @@ func (r *Repository) AttachAnnotatedPDF(_ context.Context, uuid string, storageK
 	return domain.ErrPaperNotFound
 }
 
+func (r *Repository) AttachFulltextTEI(_ context.Context, uuid string, storageKey string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for i, item := range r.data {
+		if item.UUID == uuid {
+			r.data[i].StorageKeyFulltextTEI = storageKey
+			r.data[i].UpdatedAt = time.Now().UTC()
+			return nil
+		}
+	}
+
+	return domain.ErrPaperNotFound
+}
+
 func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
 	return r.AttachPDF(ctx, uuid, "")
 }
 
 func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
 	return r.AttachAnnotatedPDF(ctx, uuid, "")
+}
+
+func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
+	return r.AttachFulltextTEI(ctx, uuid, "")
 }
 
 func (r *Repository) Delete(_ context.Context, uuid string) error {

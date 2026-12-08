@@ -251,12 +251,27 @@ func (r *Repository) AttachAnnotatedPDF(ctx context.Context, uuid string, storag
 	return nil
 }
 
+func (r *Repository) AttachFulltextTEI(ctx context.Context, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_fulltext_tei = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, nullString(storageKey))
+	if err != nil {
+		return fmt.Errorf("update paper attach fulltext TEI storage key: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrPaperNotFound
+	}
+	return nil
+}
+
 func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
 	return r.AttachPDF(ctx, uuid, "")
 }
 
 func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
 	return r.AttachAnnotatedPDF(ctx, uuid, "")
+}
+
+func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
+	return r.AttachFulltextTEI(ctx, uuid, "")
 }
 
 // Delete marks an active paper as deleted; the database retention job purges it later.
