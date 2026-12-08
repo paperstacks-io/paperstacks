@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
@@ -60,4 +61,13 @@ func (s *PaperService) ExtractPDF(ctx context.Context, paperUUID string) (string
 		return "", fmt.Errorf("attach fulltext TEI: %w", err)
 	}
 	return key, nil
+}
+
+func (s *PaperService) OpenPDFTEI(ctx context.Context, storageKey string) (io.ReadCloser, error) {
+	object, err := s.storage.Get(ctx, storageKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file: %w", err)
+	}
+
+	return object.Body, nil
 }

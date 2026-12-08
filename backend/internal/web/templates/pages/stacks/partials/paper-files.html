@@ -65,10 +65,13 @@
           {{ end }}
         </fieldset>
       </form>
+
+      {{ if .StorageKeyPDF }}
       <fieldset class="fieldset">
-        <legend class="fieldset-legend">Bibliographic data extracted from PDF</legend>
+        <legend class="fieldset-legend">Bibliographic data extracted from PDF (beta)</legend>
         <a class="btn btn-sm" href="/papers/{{ .UUID }}/pdf/extracted/viewer">Open</a>
       </fieldset>
+      {{ end }}
     </div>
   </div>
 </div>
