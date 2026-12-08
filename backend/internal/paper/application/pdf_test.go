@@ -118,7 +118,7 @@ func TestUploadPDFSuccess(t *testing.T) {
 		t.Errorf("stored StorageKeyPDF = %q, want %q", paper.StorageKeyPDF, storageKey)
 	}
 
-	object, err := service.OpenPDF(ctx, storageKey)
+	object, err := service.OpenStorageFile(ctx, storageKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -489,7 +489,7 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 		if exists, err := service.PDFExists(ctx, storageKey); err != nil || !exists {
 			t.Fatalf("PDFExists after upload = %v, %v", exists, err)
 		}
-		object, err := service.OpenPDF(ctx, storageKey)
+		object, err := service.OpenStorageFile(ctx, storageKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -501,7 +501,7 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 	}
 }
 
-func TestOpenPDFFallsBackToStorageKey(t *testing.T) {
+func TestOpenStorageFileFallsBackToStorageKey(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		metadata map[string]string
@@ -515,13 +515,13 @@ func TestOpenPDFFallsBackToStorageKey(t *testing.T) {
 			service := NewPaperService(nil, mockObjectStorage{objects: map[string]storedPDF{
 				key: {info: objectstorage.ObjectInfo{Metadata: tc.metadata}},
 			}})
-			pdf, err := service.OpenPDF(context.Background(), key)
+			file, err := service.OpenStorageFile(context.Background(), key)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer pdf.Body.Close()
-			if pdf.FileName != key {
-				t.Fatalf("filename = %q, want %q", pdf.FileName, key)
+			defer file.Body.Close()
+			if file.FileName != key {
+				t.Fatalf("filename = %q, want %q", file.FileName, key)
 			}
 		})
 	}
@@ -554,8 +554,8 @@ func TestPDFStorageErrors(t *testing.T) {
 	}); !errors.Is(err, wantErr) {
 		t.Fatalf("UploadPDF error = %v, want %v", err, wantErr)
 	}
-	if _, err := service.OpenPDF(ctx, "paper-one"); !errors.Is(err, wantErr) {
-		t.Fatalf("OpenPDF error = %v, want %v", err, wantErr)
+	if _, err := service.OpenStorageFile(ctx, "paper-one"); !errors.Is(err, wantErr) {
+		t.Fatalf("OpenStorageFile error = %v, want %v", err, wantErr)
 	}
 	if _, err := service.PDFExists(ctx, "pdf/paper-one.pdf"); !errors.Is(err, wantErr) {
 		t.Fatalf("PDFExists error = %v, want %v", err, wantErr)

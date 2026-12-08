@@ -141,19 +141,19 @@ func (s *PaperService) detachAnnotatedPDF(ctx context.Context, paperUUID string)
 	return s.repo.DetachAnnotatedPDF(ctx, paperUUID)
 }
 
-// OpenPDF opens a PDF from object storage. The caller must close the returned PDFFile.Body.
-func (s *PaperService) OpenPDF(ctx context.Context, storageKey string) (*domain.PDFFile, error) {
+// OpenStorageFile opens a file from object storage. The caller must close its body.
+func (s *PaperService) OpenStorageFile(ctx context.Context, storageKey string) (*domain.StorageFile, error) {
 	object, err := s.storage.Get(ctx, storageKey)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open PDF: %w", err)
+		return nil, fmt.Errorf("failed to open file: %w", err)
 	}
 
 	fileName := object.Info.Metadata["filename"]
 	if fileName == "" {
-		fileName = strings.TrimPrefix(storageKey, "pdf/")
+		fileName = strings.TrimPrefix(storageKey, "papers/")
 	}
 
-	return &domain.PDFFile{
+	return &domain.StorageFile{
 		Body:        object.Body,
 		FileName:    fileName,
 		ContentType: object.Info.ContentType,
