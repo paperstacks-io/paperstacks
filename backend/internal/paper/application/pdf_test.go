@@ -141,6 +141,97 @@ func TestUploadPDFSuccess(t *testing.T) {
 	}
 }
 
+func TestAnnotatedPDFAttachment(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		hasOriginal bool
+	}{
+		{name: "with original PDF", hasOriginal: true},
+		{name: "annotated PDF only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, repo := setupPDFTestService(t)
+			ctx := t.Context()
+			const uuid = "annotated-paper"
+			const originalKey = "papers/" + uuid + "/upload.pdf"
+			const annotatedKey = "papers/" + uuid + "/annotated.pdf"
+			if _, err := repo.Save(ctx, domain.Paper{UUID: uuid}); err != nil {
+				t.Fatal(err)
+			}
+			wantOriginal := ""
+			if tc.hasOriginal {
+				var err error
+				wantOriginal, err = service.UploadPDF(ctx, domain.UploadPDFOptions{
+					PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\noriginal"),
+				})
+				if err != nil || wantOriginal != originalKey {
+					t.Fatalf("UploadPDF = %q, %v; want %q", wantOriginal, err, originalKey)
+				}
+			}
+			key, err := service.UploadAnnotatedPDF(ctx, domain.UploadPDFOptions{
+				PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\nannotated"),
+			})
+			if err != nil || key != annotatedKey {
+				t.Fatalf("UploadAnnotatedPDF = %q, %v; want %q", key, err, annotatedKey)
+			}
+			paper, err := repo.GetByUUID(ctx, uuid)
+			if err != nil || paper.StorageKeyPDF != wantOriginal || paper.StorageKeyAnnotatedPDF != key {
+				t.Fatalf("PDF attachment keys = %q, %q, error = %v; want %q, %q", paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, err, wantOriginal, key)
+			}
+			if exists, err := service.PDFExists(ctx, annotatedKey); err != nil || !exists {
+				t.Fatalf("annotated PDF exists before deletion = %v, error = %v", exists, err)
+			}
+			if tc.hasOriginal {
+				err = service.DeletePDF(ctx, uuid)
+			} else {
+				err = service.DeleteAnnotatedPDF(ctx, uuid)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			paper, err = repo.GetByUUID(ctx, uuid)
+			if err != nil || paper.StorageKeyPDF != "" || paper.StorageKeyAnnotatedPDF != "" {
+				t.Fatalf("PDF attachment keys after deletion = %q, %q, error = %v", paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, err)
+			}
+			if exists, err := service.PDFExists(ctx, originalKey); err != nil || exists {
+				t.Fatalf("original PDF exists = %v, error = %v", exists, err)
+			}
+			if exists, err := service.PDFExists(ctx, annotatedKey); err != nil || exists {
+				t.Fatalf("annotated PDF exists after deletion = %v, error = %v", exists, err)
+			}
+		})
+	}
+}
+
+func TestDeleteAnnotatedPDFPreservesOriginal(t *testing.T) {
+	ctx := t.Context()
+	const uuid = "annotated-paper"
+	const originalKey = "original.pdf"
+	const annotatedKey = "annotated.pdf"
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(ctx, domain.Paper{
+		UUID: uuid, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	objects := map[string]storedPDF{originalKey: {}, annotatedKey: {}}
+	service := NewPaperService(repo, mockObjectStorage{objects: objects})
+
+	if err := service.DeleteAnnotatedPDF(ctx, uuid); err != nil {
+		t.Fatal(err)
+	}
+	paper, err := repo.GetByUUID(ctx, uuid)
+	if err != nil || paper.StorageKeyPDF != originalKey || paper.StorageKeyAnnotatedPDF != "" {
+		t.Fatalf("PDF attachment keys after deletion = %q, %q, error = %v", paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, err)
+	}
+	if _, exists := objects[originalKey]; !exists {
+		t.Fatal("original PDF was deleted")
+	}
+	if _, exists := objects[annotatedKey]; exists {
+		t.Fatal("annotated PDF still exists")
+	}
+}
+
 func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := paperMemory.NewRepository()
@@ -169,7 +260,7 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, edited) {
 		t.Fatalf("paper after upload = %#v, %v; want %#v", got, err, edited)
 	}
-	if err := service.detachPDF(ctx, uuid); err != nil {
+	if err := service.DeletePDF(ctx, " "+uuid+" "); err != nil {
 		t.Fatal(err)
 	}
 	edited.StorageKeyPDF = ""
@@ -178,8 +269,8 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, edited) {
 		t.Fatalf("paper after removal = %#v, %v; want %#v", got, err, edited)
 	}
-	if exists, err := service.PDFExists(ctx, key); err != nil || !exists {
-		t.Fatalf("detachPDF should retain the stored object: exists = %v, error = %v", exists, err)
+	if exists, err := service.PDFExists(ctx, key); err != nil || exists {
+		t.Fatalf("original PDF exists after deletion = %v, error = %v", exists, err)
 	}
 }
 
@@ -200,7 +291,7 @@ func TestUploadPDFPaperDeletedDuringUpload(t *testing.T) {
 	}
 }
 
-func TestAttachPDFAndDetachPDF(t *testing.T) {
+func TestAttachPDF(t *testing.T) {
 	service, repo := setupPDFTestService(t)
 	ctx := context.Background()
 	const uuid = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
@@ -216,13 +307,6 @@ func TestAttachPDFAndDetachPDF(t *testing.T) {
 	}
 	if err := service.attachPDF(ctx, uuid, " "); !errors.Is(err, domain.ErrInvalidPaper) {
 		t.Fatalf("attachPDF empty key error = %v, want ErrInvalidPaper", err)
-	}
-	if err := service.detachPDF(ctx, " "+uuid+" "); err != nil {
-		t.Fatal(err)
-	}
-	paper, err = repo.GetByUUID(ctx, uuid)
-	if err != nil || paper.StorageKeyPDF != "" {
-		t.Fatalf("removed key = %q, error = %v", paper.StorageKeyPDF, err)
 	}
 }
 
