@@ -35,7 +35,24 @@
               Remove
             </button>
           </div>
-          {{ else }}
+
+          {{ if .StorageKeyAnnotatedPDF }}
+
+          <label class="label" for="paper-pdf-file-{{ .UUID }}">Annotated PDF</label>
+          <button
+            class="btn btn-sm join-item"
+            type="button"
+            hx-delete="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf/annotated"
+            hx-target="#paper-files"
+            hx-swap="outerHTML"
+            hx-disable="this"
+            hx-confirm="Revert to the original PDF? All saved annotations will be deleted."
+            onclick="event.stopPropagation()"
+          >
+            Revert to original PDF
+          </button>
+
+          {{ end }} {{ else }}
           <input
             id="paper-pdf-file-{{ .UUID }}"
             name="file"

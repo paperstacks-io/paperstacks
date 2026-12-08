@@ -74,9 +74,11 @@ func AddRoute(
 	mux.Handle(http.MethodGet+" /papers", defaultMiddle(handlePage(papersTmpl, cfg.HankoAPIURL)))
 	mux.Handle(http.MethodPost+" /papers/search", defaultMiddle(handlePapersSearch(logger, tmpl, paperService)))
 	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf", authenticated(handlePaperDownloadPDF(logger, paperService)))
+	mux.Handle(http.MethodPut+" /papers/{paperUUID}/pdf/annotated", authenticated(handlePaperUploadAnnotatedPDF(logger, paperService)))
 	paperPDFTmpl := pageTemplate("papers/pdf")
 	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf/viewer", authenticated(handlePaperPDFViewer(paperPDFTmpl, cfg.HankoAPIURL)))
-	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService)))
+	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService, false)))
+	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf/annotated", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService, true)))
 
 	stacksMyTmpl := pageTemplate("stacks/page")
 	mux.Handle(http.MethodGet+" /stacks", authenticated(handleStacksPage(logger, stacksMyTmpl, cfg.HankoAPIURL, stackService)))

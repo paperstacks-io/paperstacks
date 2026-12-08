@@ -734,6 +734,7 @@ func handlePaperDeletePDF(
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
 	stackService *stackApp.StackService,
+	annotatedOnly bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stackUUID := r.PathValue("stackUUID")
@@ -765,7 +766,11 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		err = paperService.DeletePDF(r.Context(), paperUUID)
+		if annotatedOnly {
+			err = paperService.DeleteAnnotatedPDF(r.Context(), paperUUID)
+		} else {
+			err = paperService.DeletePDF(r.Context(), paperUUID)
+		}
 		if err != nil {
 			logger.Error("delete paper PDF", "paperUUID", paperUUID, "error", err.Error())
 			renderError(http.StatusInternalServerError, "The PDF could not be removed. Please try again.")

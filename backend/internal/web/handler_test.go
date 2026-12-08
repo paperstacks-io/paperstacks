@@ -88,6 +88,83 @@ func (s *uploadPDFTestStore) Put(_ context.Context, input objectstorage.PutObjec
 	return objectstorage.ObjectInfo{}, s.err
 }
 
+func TestPaperAnnotatedPDFUploadRoute(t *testing.T) {
+	const paperUUID = "11111111-1111-4111-8111-111111111111"
+	const originalKey = "pdf/original.pdf"
+	const annotatedKey = "papers/" + paperUUID + "/annotated.pdf"
+	const pdf = "%PDF-1.4\nannotated"
+
+	for _, tt := range []struct {
+		name        string
+		uuid        string
+		body        string
+		contentType string
+		signedOut   bool
+		unknownSize bool
+		wantStatus  int
+	}{
+		{name: "success", body: pdf, wantStatus: http.StatusNoContent},
+		{name: "signed out", body: pdf, signedOut: true, wantStatus: http.StatusSeeOther},
+		{name: "invalid UUID", uuid: "invalid", body: pdf, wantStatus: http.StatusBadRequest},
+		{name: "unknown paper", uuid: "22222222-2222-4222-8222-222222222222", body: pdf, wantStatus: http.StatusNotFound},
+		{name: "wrong content type", body: pdf, contentType: "text/plain", wantStatus: http.StatusUnsupportedMediaType},
+		{name: "invalid PDF", body: "invalid", wantStatus: http.StatusUnprocessableEntity},
+		{name: "oversized PDF with unknown length", body: pdf + strings.Repeat("x", paperDomain.PDFMaxFileSize), unknownSize: true, wantStatus: http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := paperMemory.NewRepository()
+			if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: originalKey}); err != nil {
+				t.Fatal(err)
+			}
+			store := &uploadPDFTestStore{}
+			mux := http.NewServeMux()
+			if err := AddRoute(mux, config.Config{}, testLogger(), paperApp.NewPaperService(repo, store), nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			id := tt.uuid
+			if id == "" {
+				id = paperUUID
+			}
+			req := httptest.NewRequest(http.MethodPut, "/papers/"+id+"/pdf/annotated", strings.NewReader(tt.body)).WithContext(t.Context())
+			contentType := tt.contentType
+			if contentType == "" {
+				contentType = paperDomain.PDFContentType
+			}
+			req.Header.Set("Content-Type", contentType)
+			if tt.unknownSize {
+				req.ContentLength = -1
+			}
+			if !tt.signedOut {
+				req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "reader"}))
+			}
+			res := httptest.NewRecorder()
+			mux.ServeHTTP(res, req)
+			if res.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d, body = %q", res.Code, tt.wantStatus, res.Body.String())
+			}
+
+			wantKey := ""
+			if tt.wantStatus == http.StatusNoContent {
+				wantKey = annotatedKey
+				if string(store.body) != pdf || res.Body.Len() != 0 {
+					t.Fatalf("stored PDF = %q, response body = %q", store.body, res.Body.String())
+				}
+				if got := store.input.Metadata["filename"]; got != "annotated.pdf" {
+					t.Fatalf("stored filename = %q, want annotated.pdf", got)
+				}
+			}
+			if store.input.Key != wantKey {
+				t.Fatalf("stored object key = %q, want %q", store.input.Key, wantKey)
+			}
+			paper, err := repo.GetByUUID(t.Context(), paperUUID)
+			if err != nil || paper.StorageKeyPDF != originalKey || paper.StorageKeyAnnotatedPDF != wantKey {
+				t.Fatalf("original key = %q, annotated key = %q, error = %v", paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, err)
+			}
+		})
+	}
+}
+
 type deletePDFTestStore struct {
 	objectstorage.Store
 	deletedKey string
@@ -142,7 +219,7 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 				}
 			}
 			store := &deletePDFTestStore{err: tt.storeErr}
-			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService)
+			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, false)
 			req := newStackPaperRemoveRequest(t, stackUUID, paperUUID, "owner", "owner@example.com")
 			if tt.noAuth {
 				req = req.WithContext(context.Background())
@@ -175,6 +252,77 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 			wantDelete := !tt.noPDF && (tt.wantError == "" || tt.storeErr != nil)
 			if (store.deletedKey == "pdf/test.pdf") != wantDelete {
 				t.Fatalf("unexpected storage deletion: %q", store.deletedKey)
+			}
+		})
+	}
+}
+
+func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
+	const paperUUID = "11111111-1111-4111-8111-111111111111"
+	const stackUUID = "22222222-2222-4222-8222-222222222222"
+	const originalKey = "pdf/original.pdf"
+	const annotatedKey = "pdf/annotated.pdf"
+	const pdfURL = "/stacks/" + stackUUID + "/papers/" + paperUUID + "/pdf"
+
+	for _, tt := range []struct {
+		name        string
+		userID      string
+		notInStack  bool
+		storeErr    error
+		wantStatus  int
+		wantDeleted string
+	}{
+		{name: "owner reverts PDF", userID: "owner", wantStatus: http.StatusOK, wantDeleted: annotatedKey},
+		{name: "forbidden", userID: "other", wantStatus: http.StatusForbidden},
+		{name: "paper outside stack", userID: "owner", notInStack: true, wantStatus: http.StatusNotFound},
+		{name: "storage failure", userID: "owner", storeErr: errors.New("storage unavailable"), wantStatus: http.StatusInternalServerError, wantDeleted: annotatedKey},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := paperMemory.NewRepository()
+			paper, err := repo.Save(ctx, paperDomain.Paper{
+				UUID: paperUUID, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stack := stackDomain.Stack{UUID: stackUUID, Name: "Test stack", Owner: userDomain.User{ExternalID: "owner"}}
+			if !tt.notInStack {
+				stack.Papers = []paperDomain.Paper{paper}
+			}
+			stackService := stackApp.NewStackService(stackMemory.NewRepository(nil), nil)
+			if err := stackService.Create(ctx, stack); err != nil {
+				t.Fatal(err)
+			}
+			store := &deletePDFTestStore{err: tt.storeErr}
+			mux := http.NewServeMux()
+			if err := AddRoute(mux, config.Config{}, testLogger(), paperApp.NewPaperService(repo, store), stackService, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			req := httptest.NewRequest(http.MethodDelete, pdfURL+"/annotated", nil)
+			req = req.WithContext(commonauth.ContextWithSession(ctx, &commonauth.Session{UserID: tt.userID, IsValid: true}))
+			res := httptest.NewRecorder()
+			mux.ServeHTTP(res, req)
+			body := res.Body.String()
+			if res.Code != tt.wantStatus || store.deletedKey != tt.wantDeleted {
+				t.Fatalf("status = %d, deleted key = %q, want %d and %q; body = %s", res.Code, store.deletedKey, tt.wantStatus, tt.wantDeleted, body)
+			}
+
+			wantAnnotated := annotatedKey
+			if tt.wantStatus == http.StatusOK {
+				wantAnnotated = ""
+				if !strings.Contains(body, `id="paper-files"`) ||
+					!strings.Contains(body, `hx-delete="`+pdfURL+`"`) ||
+					strings.Contains(body, "Revert to original PDF") {
+					t.Fatalf("expected the original PDF controls after reverting: %s", body)
+				}
+			} else if res.Header().Get("HX-Retarget") != "#toast-host" {
+				t.Fatalf("expected an error toast, got %v", res.Header())
+			}
+			paper, err = repo.GetByUUID(ctx, paperUUID)
+			if err != nil || paper.StorageKeyPDF != originalKey || paper.StorageKeyAnnotatedPDF != wantAnnotated {
+				t.Fatalf("original key = %q, annotated key = %q, error = %v", paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, err)
 			}
 		})
 	}

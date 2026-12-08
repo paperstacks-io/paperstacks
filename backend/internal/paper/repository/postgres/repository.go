@@ -240,8 +240,23 @@ func (r *Repository) AttachPDF(ctx context.Context, uuid string, storageKey stri
 	return nil
 }
 
+func (r *Repository) AttachAnnotatedPDF(ctx context.Context, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_annotated_pdf = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, nullString(storageKey))
+	if err != nil {
+		return fmt.Errorf("update paper attach annotated PDF storage key: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrPaperNotFound
+	}
+	return nil
+}
+
 func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
 	return r.AttachPDF(ctx, uuid, "")
+}
+
+func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
+	return r.AttachAnnotatedPDF(ctx, uuid, "")
 }
 
 // Delete marks an active paper as deleted; the database retention job purges it later.

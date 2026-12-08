@@ -1,15 +1,83 @@
 {{ define "papers/pdf" }}
 <section class="col-span-12 grid gap-6">
   <div class="epdf-theme">
-    <embedpdf-viewer src="{{ .PDFURL }}" id="paper-pdf-viewer" style="height: 100vh"></embedpdf-viewer>
+    <embedpdf-viewer src="{{ .PDFURL }}" id="paper-pdf-viewer" style="height: 100vh">
+      <span slot="item:paper-save-status" role="status">
+        <span id="loading-paper-save" class="flex items-center gap-2 px-2 text-sm" hidden>
+          <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+          Saving…
+        </span>
+      </span>
+    </embedpdf-viewer>
   </div>
 </section>
 
 <script type="module">
   import "https://cdn.jsdelivr.net/npm/@embedpdf/viewer@3/dist/embedpdf.js"
 
-  document.getElementById("paper-pdf-viewer").config = {
-    readOnly: true,
+  const pdfViewer = document.getElementById("paper-pdf-viewer")
+  const savingIndicator = document.getElementById("loading-paper-save")
+  const uploadURL = `${pdfViewer.getAttribute("src")}/annotated`
+
+  pdfViewer.addEventListener("epdf:ready", ({ detail: { viewer } }) => {
+    viewer.documents.onOpened(({ documentId }) => {
+      const annotation = viewer.forDocument(documentId).get("annotation")
+      let timer
+      let pending = false
+      let saving = false
+
+      function warnBeforeLeaving(event) {
+        if (pdfViewer.isConnected) {
+          event.preventDefault()
+          event.returnValue = true
+        }
+      }
+
+      async function save() {
+        if (saving || !pending) return
+        pending = false
+        saving = true
+        savingIndicator.hidden = false
+
+        try {
+          const bytes = await viewer.documents.download(documentId)
+          const response = await fetch(uploadURL, {
+            method: "PUT",
+            headers: { "Content-Type": "application/pdf" },
+            body: bytes,
+            redirect: "error",
+          })
+          if (response.status !== 204) throw new Error(`Upload failed (${response.status})`)
+          if (!pending) window.removeEventListener("beforeunload", warnBeforeLeaving)
+        } catch (error) {
+          console.error("Could not save PDF annotations", error)
+        } finally {
+          saving = false
+          savingIndicator.hidden = true
+        }
+
+        if (pending && timer === undefined) void save()
+      }
+
+      function scheduleSave() {
+        pending = true
+        window.addEventListener("beforeunload", warnBeforeLeaving)
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          timer = undefined
+          void save()
+        }, 3000)
+      }
+
+      annotation.onCreated(scheduleSave)
+      annotation.onUpdated(scheduleSave)
+      annotation.onDeleted(scheduleSave)
+      annotation.onReordered(scheduleSave)
+    })
+  })
+
+  pdfViewer.config = {
+    layout: (layout) => layout.add({ custom: "paper-save-status" }, { to: "main", section: "end" }),
     features: {
       comments: false,
       "documents.open": false,

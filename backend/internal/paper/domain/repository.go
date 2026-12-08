@@ -22,10 +22,13 @@ type Repository interface {
 
 	// commands
 	Save(ctx context.Context, paper Paper) (Paper, error)
-	// Update preserves storage keys. Use AttachPDF or DetachPDF to change the PDF attachment.
+	// Update preserves storage keys. Use the PDF attachment methods to change them.
 	Update(ctx context.Context, uuid string, paper Paper) error
 	AttachPDF(ctx context.Context, uuid string, storageKey string) error
+	AttachAnnotatedPDF(ctx context.Context, uuid string, storageKey string) error
 	DetachPDF(ctx context.Context, uuid string) error
+	DetachAnnotatedPDF(ctx context.Context, uuid string) error
+	// Delete removes the paper and clears both PDF attachments.
 	Delete(ctx context.Context, uuid string) error
 }
 

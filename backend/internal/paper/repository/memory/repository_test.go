@@ -57,11 +57,18 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err != nil || !detached.UpdatedAt.After(want.UpdatedAt) {
 		t.Fatalf("detaching PDF did not advance UpdatedAt: %v, %v", detached.UpdatedAt, err)
 	}
+	if detached.StorageKeyAnnotatedPDF != want.StorageKeyAnnotatedPDF {
+		t.Fatalf("detaching the original PDF changed the annotated key to %q", detached.StorageKeyAnnotatedPDF)
+	}
+	if err := repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
+		t.Fatal(err)
+	}
 	// A stale edit must not restore a removed attachment either.
 	if err := repo.Update(ctx, paper.UUID, got); err != nil {
 		t.Fatal(err)
 	}
 	want.StorageKeyPDF = ""
+	want.StorageKeyAnnotatedPDF = ""
 	got, err = repo.GetByUUID(ctx, paper.UUID)
 	if !got.UpdatedAt.After(detached.UpdatedAt) {
 		t.Fatalf("stale edit did not advance UpdatedAt: %v", got.UpdatedAt)
