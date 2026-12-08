@@ -65,7 +65,7 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err := repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.AttachFulltextTEI(ctx, paper.UUID, ""); err != nil {
+	if err := repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
 		t.Fatal(err)
 	}
 	// A stale edit must not restore a removed attachment either.
@@ -96,6 +96,9 @@ func TestPDFAttachmentMissingPaper(t *testing.T) {
 	}
 	if err := repo.AttachFulltextTEI(ctx, "missing", "tei/fulltext.xml"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("AttachFulltextTEI error = %v, want ErrPaperNotFound", err)
+	}
+	if err := repo.DetachFulltextTEI(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
+		t.Fatalf("DetachFulltextTEI error = %v, want ErrPaperNotFound", err)
 	}
 }
 

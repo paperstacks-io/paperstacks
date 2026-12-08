@@ -153,6 +153,10 @@ func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error 
 	return r.AttachAnnotatedPDF(ctx, uuid, "")
 }
 
+func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
+	return r.AttachFulltextTEI(ctx, uuid, "")
+}
+
 func (r *Repository) Delete(_ context.Context, uuid string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

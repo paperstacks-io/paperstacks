@@ -270,6 +270,10 @@ func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error 
 	return r.AttachAnnotatedPDF(ctx, uuid, "")
 }
 
+func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
+	return r.AttachFulltextTEI(ctx, uuid, "")
+}
+
 // Delete marks an active paper as deleted; the database retention job purges it later.
 func (r *Repository) Delete(ctx context.Context, uuid string) error {
 	result, err := r.db.Exec(ctx, `

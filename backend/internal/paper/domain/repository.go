@@ -30,6 +30,7 @@ type Repository interface {
 	AttachFulltextTEI(ctx context.Context, uuid string, storageKey string) error
 	DetachPDF(ctx context.Context, uuid string) error
 	DetachAnnotatedPDF(ctx context.Context, uuid string) error
+	DetachFulltextTEI(ctx context.Context, uuid string) error
 	// Delete removes the paper and clears both PDF attachments.
 	Delete(ctx context.Context, uuid string) error
 }
