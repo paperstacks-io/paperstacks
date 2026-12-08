@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"io"
 	"log/slog"
@@ -79,6 +80,42 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 			PDFURL:   "/papers/" + paperUUID.String() + "/pdf",
 		}
 		renderTemplate(w, r, tmpl, data)
+	})
+}
+
+func handlePaperUploadAnnotatedPDF(logger *slog.Logger, paperService *paperApp.PaperService) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
+		if err != nil {
+			http.Error(w, "invalid paper uuid", http.StatusBadRequest)
+			return
+		}
+		contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || contentType != paperDomain.PDFContentType {
+			http.Error(w, "expected application/pdf", http.StatusUnsupportedMediaType)
+			return
+		}
+
+		_, err = paperService.UploadAnnotatedPDF(r.Context(), paperDomain.UploadPDFOptions{
+			PaperUUID: paperUUID.String(),
+			FileName:  "annotated.pdf",
+			File:      http.MaxBytesReader(w, r.Body, paperDomain.PDFMaxFileSize),
+			Size:      r.ContentLength,
+		})
+		var sizeErr *http.MaxBytesError
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, paperDomain.ErrPaperNotFound):
+			http.Error(w, "paper not found", http.StatusNotFound)
+		case errors.Is(err, paperDomain.ErrFileSizeExceeded), errors.As(err, &sizeErr):
+			http.Error(w, "annotated PDF exceeds 10 MiB", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, paperDomain.ErrInvalidFileType):
+			http.Error(w, "invalid PDF", http.StatusUnprocessableEntity)
+		default:
+			logger.Error("upload annotated PDF", "paperUUID", paperUUID.String(), "error", err)
+			http.Error(w, "could not save annotated PDF", http.StatusInternalServerError)
+		}
 	})
 }
 
