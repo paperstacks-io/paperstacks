@@ -8,8 +8,20 @@
 <script type="module">
   import "https://cdn.jsdelivr.net/npm/@embedpdf/viewer@3/dist/embedpdf.js"
 
-  document.getElementById("paper-pdf-viewer").config = {
-    readOnly: true,
+  const pdfViewer = document.getElementById("paper-pdf-viewer")
+  const uploadURL = `${pdfViewer.getAttribute("src")}/annotated`
+
+  pdfViewer.addEventListener("epdf:ready", ({ detail: { viewer } }) => {
+    viewer.documents.onOpened(({ documentId }) => {
+      const annotation = viewer.forDocument(documentId).get("annotation")
+      annotation.onCreated((event) => console.log("Annotation created", event))
+      annotation.onUpdated((event) => console.log("Annotation updated", event))
+      annotation.onDeleted((event) => console.log("Annotation deleted", event))
+      annotation.onReordered((event) => console.log("Annotations reordered", event))
+    })
+  })
+
+  pdfViewer.config = {
     features: {
       comments: false,
       "documents.open": false,
