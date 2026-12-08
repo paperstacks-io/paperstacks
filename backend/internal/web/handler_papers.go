@@ -124,15 +124,15 @@ func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, 
 			}
 		}
 
-		body, err := paperService.OpenPDFTEI(ctx, key)
+		file, err := paperService.OpenStorageFile(ctx, key)
 		if err != nil {
 			http.Error(w, "Could not open the extracted bibliographic data.", http.StatusInternalServerError)
 			return
 		}
-		defer body.Close()
+		defer file.Body.Close()
 
 		var doc tei.Document
-		if err := xml.NewDecoder(body).Decode(&doc); err != nil {
+		if err := xml.NewDecoder(file.Body).Decode(&doc); err != nil {
 			http.Error(w, "Could not read the extracted bibliographic data.", http.StatusInternalServerError)
 			return
 		}
@@ -215,7 +215,7 @@ func handlePaperDownloadPDF(
 			key = paper.StorageKeyAnnotatedPDF
 		}
 
-		pdf, err := paperService.OpenPDF(r.Context(), key)
+		pdf, err := paperService.OpenStorageFile(r.Context(), key)
 		if err != nil {
 			logger.Error("open paper PDF", "paperUUID", paperUUID, "error", err.Error())
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

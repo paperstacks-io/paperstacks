@@ -28,7 +28,7 @@ type UploadPDFOptions struct {
 	Size      int64
 }
 
-type PDFFile struct {
+type StorageFile struct {
 	Body        io.ReadCloser
 	FileName    string
 	ContentType string
