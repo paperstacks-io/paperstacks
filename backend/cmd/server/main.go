@@ -91,11 +91,11 @@ func run(
 			return fmt.Errorf("ping database: %w", err)
 		}
 
-		paperService = paperApp.NewPaperService(paperPostgres.NewRepository(db), objectStore, teiExtractor)
+		paperService = paperApp.NewPaperServiceWithExtras(paperPostgres.NewRepository(db), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userPostgres.NewRepository(db))
 		stackService = stackApp.NewStackService(stackPostgres.NewRepository(db), paperService)
 	} else {
-		paperService = paperApp.NewPaperService(paperMem.NewRepository(), objectStore, teiExtractor)
+		paperService = paperApp.NewPaperServiceWithExtras(paperMem.NewRepository(), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userMem.NewRepository())
 		stackService = stackApp.NewStackService(stackMem.NewRepository(paperService), paperService)
 	}

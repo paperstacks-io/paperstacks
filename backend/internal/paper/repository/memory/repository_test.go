@@ -14,7 +14,6 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	repo := NewRepository()
 	paper := domain.Paper{UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
 	paper.StorageKeyAnnotatedPDF = "pdf/annotated.pdf"
-	paper.StorageKeyFulltextTEI = "tei/fulltext.xml"
 	want, err := repo.Save(ctx, paper)
 	if err != nil {
 		t.Fatal(err)
@@ -26,9 +25,13 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want.StorageKeyPDF = "pdf/test.pdf"
+	if err := repo.AttachFulltextTEI(ctx, paper.UUID, "tei/fulltext.xml"); err != nil {
+		t.Fatal(err)
+	}
+	want.StorageKeyFulltextTEI = "tei/fulltext.xml"
 	got, err := repo.GetByUUID(ctx, paper.UUID)
 	if !got.UpdatedAt.After(want.UpdatedAt) {
-		t.Fatalf("attaching PDF did not advance UpdatedAt: %v", got.UpdatedAt)
+		t.Fatalf("attaching files did not advance UpdatedAt: %v", got.UpdatedAt)
 	}
 	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -37,7 +40,6 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 
 	paper.Title = "Edited"
 	paper.StorageKeyAnnotatedPDF = ""
-	paper.StorageKeyFulltextTEI = ""
 	if err := repo.Update(ctx, paper.UUID, paper); err != nil {
 		t.Fatal(err)
 	}
@@ -63,12 +65,16 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err := repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.AttachFulltextTEI(ctx, paper.UUID, ""); err != nil {
+		t.Fatal(err)
+	}
 	// A stale edit must not restore a removed attachment either.
 	if err := repo.Update(ctx, paper.UUID, got); err != nil {
 		t.Fatal(err)
 	}
 	want.StorageKeyPDF = ""
 	want.StorageKeyAnnotatedPDF = ""
+	want.StorageKeyFulltextTEI = ""
 	got, err = repo.GetByUUID(ctx, paper.UUID)
 	if !got.UpdatedAt.After(detached.UpdatedAt) {
 		t.Fatalf("stale edit did not advance UpdatedAt: %v", got.UpdatedAt)
@@ -87,6 +93,9 @@ func TestPDFAttachmentMissingPaper(t *testing.T) {
 	}
 	if err := repo.DetachPDF(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("DetachPDF error = %v, want ErrPaperNotFound", err)
+	}
+	if err := repo.AttachFulltextTEI(ctx, "missing", "tei/fulltext.xml"); !errors.Is(err, domain.ErrPaperNotFound) {
+		t.Fatalf("AttachFulltextTEI error = %v, want ErrPaperNotFound", err)
 	}
 }
 

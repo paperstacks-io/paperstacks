@@ -23,7 +23,15 @@ type PaperService struct {
 	teiExtractor pdfextractor.Extractor
 }
 
-func NewPaperService(repo domain.Repository, storage objectstorage.Store, extractor pdfextractor.Extractor) *PaperService {
+func NewPaperService(repo domain.Repository, storage objectstorage.Store) *PaperService {
+	return &PaperService{
+		repo:         repo,
+		storage:      storage,
+		teiExtractor: nil,
+	}
+}
+
+func NewPaperServiceWithExtras(repo domain.Repository, storage objectstorage.Store, extractor pdfextractor.Extractor) *PaperService {
 	return &PaperService{
 		repo:         repo,
 		storage:      storage,
