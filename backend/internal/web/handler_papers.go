@@ -83,6 +83,26 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 	})
 }
 
+func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
+		if err != nil {
+			http.Error(w, "invalid paper uuid", http.StatusBadRequest)
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		data := struct {
+			pageData
+			paperUUID string
+		}{
+			pageData:  newPageData(r, hankoAPIURL),
+			paperUUID: paperUUID.String(),
+		}
+		renderTemplate(w, r, tmpl, data)
+	})
+}
+
 func handlePaperUploadAnnotatedPDF(logger *slog.Logger, paperService *paperApp.PaperService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
