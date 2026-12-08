@@ -166,6 +166,12 @@ const bannerLogo = `
 
 func banner(w io.Writer, cfg config.Config) {
 	notConfigured := "Not configured or invalid configuration"
+
+	hankoStatus := notConfigured
+	if cfg.HankoAPIURL != "" {
+		hankoStatus = "Configured"
+	}
+
 	storageStatus := notConfigured
 	if ok, _ := cfg.ObjectStorage.Validate(); ok {
 		storageStatus = cfg.ObjectStorage.Endpoint
@@ -183,7 +189,7 @@ func banner(w io.Writer, cfg config.Config) {
 	fmt.Fprintln(tw, "  Version:\t"+build.Version)
 	fmt.Fprintln(tw, "  Git hash:\t"+build.GitHash)
 	fmt.Fprintln(tw)
-	fmt.Fprintln(tw, "  Hanko API URL:\t"+cfg.HankoAPIURL)
+	fmt.Fprintln(tw, "  Hanko API URL:\t"+hankoStatus)
 	fmt.Fprintln(tw, "  Object Storage URL:\t"+storageStatus)
 	fmt.Fprintln(tw, "  Database:\t"+dbStatus)
 	fmt.Fprintln(tw)
