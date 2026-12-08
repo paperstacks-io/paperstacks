@@ -14,10 +14,55 @@
   pdfViewer.addEventListener("epdf:ready", ({ detail: { viewer } }) => {
     viewer.documents.onOpened(({ documentId }) => {
       const annotation = viewer.forDocument(documentId).get("annotation")
-      annotation.onCreated((event) => console.log("Annotation created", event))
-      annotation.onUpdated((event) => console.log("Annotation updated", event))
-      annotation.onDeleted((event) => console.log("Annotation deleted", event))
-      annotation.onReordered((event) => console.log("Annotations reordered", event))
+      let timer
+      let pending = false
+      let saving = false
+
+      function warnBeforeLeaving(event) {
+        if (pdfViewer.isConnected) {
+          event.preventDefault()
+          event.returnValue = true
+        }
+      }
+
+      async function save() {
+        if (saving || !pending) return
+        pending = false
+        saving = true
+
+        try {
+          const bytes = await viewer.documents.download(documentId)
+          const response = await fetch(uploadURL, {
+            method: "PUT",
+            headers: { "Content-Type": "application/pdf" },
+            body: bytes,
+            redirect: "error",
+          })
+          if (response.status !== 204) throw new Error(`Upload failed (${response.status})`)
+          if (!pending) window.removeEventListener("beforeunload", warnBeforeLeaving)
+        } catch (error) {
+          console.error("Could not save PDF annotations", error)
+        } finally {
+          saving = false
+        }
+
+        if (pending && timer === undefined) void save()
+      }
+
+      function scheduleSave() {
+        pending = true
+        window.addEventListener("beforeunload", warnBeforeLeaving)
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          timer = undefined
+          void save()
+        }, 1000)
+      }
+
+      annotation.onCreated(scheduleSave)
+      annotation.onUpdated(scheduleSave)
+      annotation.onDeleted(scheduleSave)
+      annotation.onReordered(scheduleSave)
     })
   })
 
