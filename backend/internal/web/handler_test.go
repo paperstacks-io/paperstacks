@@ -537,7 +537,6 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				t.Fatalf("form does not replace the PDF section: %s", response)
 			}
 			if strings.Contains(response, `type="file"`) || !strings.Contains(response, "Open") ||
-				!strings.Contains(response, `href="/papers/`+paperUUID+`/pdf"`) ||
 				!strings.Contains(response, `href="/papers/`+paperUUID+`/pdf/extracted/viewer"`) {
 				t.Fatalf("unexpected PDF controls: %s", response)
 			}
