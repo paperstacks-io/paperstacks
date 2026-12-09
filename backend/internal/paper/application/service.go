@@ -3,6 +3,8 @@ package application
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"strings"
 	"uuid"
 
@@ -77,7 +79,43 @@ func (s *PaperService) Update(ctx context.Context, uuid string, paper domain.Pap
 }
 
 func (s *PaperService) Delete(ctx context.Context, uuid string) error {
-	return s.repo.Delete(ctx, strings.TrimSpace(uuid))
+	uuid = strings.TrimSpace(uuid)
+	if err := s.deleteCleanup(ctx, uuid); err != nil {
+		slog.ErrorContext(ctx, "failed to clean up paper files", "uuid", uuid, "error", err)
+	}
+	return s.repo.Delete(ctx, uuid)
+}
+
+func (s *PaperService) deleteCleanup(ctx context.Context, uuid string) error {
+	paper, err := s.GetByUUID(ctx, uuid)
+	if err != nil {
+		return err
+	}
+	if paper.StorageKeyPDF != "" {
+		if err := s.storage.Delete(ctx, paper.StorageKeyPDF); err != nil {
+			return fmt.Errorf("failed to delete stored PDF %q: %w", paper.StorageKeyPDF, err)
+		}
+		if err := s.repo.DetachPDF(ctx, paper.UUID); err != nil {
+			return fmt.Errorf("failed to detach PDF %q: %w", paper.StorageKeyPDF, err)
+		}
+	}
+	if paper.StorageKeyAnnotatedPDF != "" {
+		if err := s.storage.Delete(ctx, paper.StorageKeyAnnotatedPDF); err != nil {
+			return fmt.Errorf("failed to delete stored annotated PDF %q: %w", paper.StorageKeyAnnotatedPDF, err)
+		}
+		if err := s.repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
+			return fmt.Errorf("failed to detach annotated PDF %q: %w", paper.StorageKeyAnnotatedPDF, err)
+		}
+	}
+	if paper.StorageKeyFulltextTEI != "" {
+		if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil {
+			return fmt.Errorf("failed to delete stored TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+		}
+		if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+			return fmt.Errorf("failed to detach TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+		}
+	}
+	return nil
 }
 
 func (s *PaperService) Search(ctx context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {
