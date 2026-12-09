@@ -71,6 +71,78 @@ func TestHandlePaperPDFViewerProvidesPDFURL(t *testing.T) {
 	}
 }
 
+type extractedPDFTestStore struct {
+	objectstorage.Store
+	key string
+	xml string
+}
+
+func (s *extractedPDFTestStore) Get(_ context.Context, key string) (*objectstorage.Object, error) {
+	s.key = key
+	return &objectstorage.Object{Body: io.NopCloser(strings.NewReader(s.xml))}, nil
+}
+
+func TestPaperPDFExtractedRoutes(t *testing.T) {
+	const paperUUID = "11111111-1111-4111-8111-111111111111"
+	const extractedURL = "/papers/" + paperUUID + "/pdf/extracted"
+	const storageKey = "papers/" + paperUUID + "/fulltext.tei.xml"
+	const tei = `<TEI xmlns="http://www.tei-c.org/ns/1.0">
+		<teiHeader><fileDesc><titleStmt><title>Example &lt;script&gt;</title></titleStmt></fileDesc></teiHeader>
+		<text><back><listBibl><biblStruct><analytic><title>Cited paper</title></analytic></biblStruct></listBibl></back></text>
+	</TEI>`
+	const contentURL = extractedURL + "/viewer/content"
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyFulltextTEI: storageKey}); err != nil {
+		t.Fatal(err)
+	}
+	store := &extractedPDFTestStore{xml: tei}
+	mux := http.NewServeMux()
+	if err := AddRoute(mux, config.Config{}, testLogger(), paperApp.NewPaperService(repo, store), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, extractedURL+"/viewer", nil).WithContext(ctx))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `hx-get="`+contentURL+`"`) ||
+		!strings.Contains(rec.Body.String(), `hx-trigger="load"`) ||
+		!strings.Contains(rec.Body.String(), "loading-spinner") || store.key != "" {
+		t.Fatalf("viewer response = %d, storage key = %q, body = %q", rec.Code, store.key, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, extractedURL, nil).WithContext(ctx))
+	if rec.Code != http.StatusNotFound || store.key != "" {
+		t.Fatalf("removed download route response = %d, storage key = %q", rec.Code, store.key)
+	}
+
+	fragment := httptest.NewRequest(http.MethodGet, contentURL, nil)
+	fragment.Header.Set("HX-Request", "true")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, fragment)
+	if want := "/auth?next=" + url.QueryEscape(contentURL); rec.Code != http.StatusSeeOther ||
+		rec.Header().Get("Location") != want || store.key != "" {
+		t.Fatalf("signed-out fragment response = %d, Location = %q, storage key = %q",
+			rec.Code, rec.Header().Get("Location"), store.key)
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, fragment.WithContext(ctx))
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") ||
+		!strings.Contains(rec.Body.String(), "Example &lt;script&gt;") ||
+		!strings.Contains(rec.Body.String(), "Cited paper") || store.key != storageKey {
+		t.Fatalf("fragment response = %d, Content-Type = %q, storage key = %q, body = %q",
+			rec.Code, rec.Header().Get("Content-Type"), store.key, rec.Body.String())
+	}
+
+	store.xml = "<TEI"
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, fragment.WithContext(ctx))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("malformed XML response = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
 type uploadPDFTestStore struct {
 	objectstorage.Store
 	input objectstorage.PutObjectInput

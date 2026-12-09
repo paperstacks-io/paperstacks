@@ -1,8 +1,20 @@
 {{ define "papers/pdf/extracted" }}
-<section class="col-span-12 space-y-4">
-  <p>XMLName: {{ .TEIDoc.XMLName}}</p>
-  <p>Header: {{ .TEIDoc.Header}}</p>
-  <p>Text: {{ .TEIDoc.Text}}</p>
+<section
+  ,
+  class="col-span-12 space-y-4"
+  hx-get="/papers/{{ .PaperUUID }}/pdf/extracted/viewer/content"
+  hx-trigger="load"
+  hx-config="redirect:error"
+  hx-swap="innerHTML"
+  hx-status:4xx="swap:textContent"
+  hx-status:5xx="swap:textContent"
+  hx-on::error="this.querySelector('[role=alert]')?.removeAttribute('hidden')"
+  aria-live="polite"
+>
+  <div class="htmx-indicator flex items-center gap-2" role="status">
+    <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+    Loading extracted data…
+  </div>
+  <p role="alert" hidden>Could not load the extracted bibliographic data.</p>
 </section>
-
 {{ end }}
