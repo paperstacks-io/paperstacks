@@ -5,3 +5,25 @@ services:
   grobid:
     ports:
       - "127.0.0.1:8070:8070"
+  pgweb:
+    image: sosedoff/pgweb:0.17.0
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      PGWEB_DATABASE_URL: "postgres://postgres@db:5432/paperstacks?sslmode=disable"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        PGPASSWORD="$$(cat /run/secrets/db_super_password)"
+        export PGPASSWORD
+        exec /usr/bin/pgweb --bind=0.0.0.0 --listen=8081
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets:
+      - db_super_password
+    profiles:
+      - tools
+    networks:
+      - paperstacks
