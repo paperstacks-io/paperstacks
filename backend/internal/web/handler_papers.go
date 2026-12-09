@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/xml"
 	"errors"
 	"html/template"
 	"io"
@@ -85,7 +84,23 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 	})
 }
 
-func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, paperService *paperApp.PaperService) http.Handler {
+func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paperUUID := r.PathValue("paperUUID")
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		data := struct {
+			pageData
+			PaperUUID string
+		}{
+			pageData:  newPageData(r, hankoAPIURL),
+			PaperUUID: paperUUID,
+		}
+		renderTemplate(w, r, tmpl, data)
+	})
+}
+
+func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paperApp.PaperService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
 		if err != nil {
@@ -93,7 +108,6 @@ func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, 
 			return
 		}
 		ctx := r.Context()
-
 		paper, err := paperService.GetByUUID(ctx, paperUUID.String())
 		if err != nil {
 			if errors.Is(err, paperDomain.ErrPaperNotFound) {
@@ -131,23 +145,16 @@ func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, 
 		}
 		defer file.Body.Close()
 
-		var doc tei.Document
-		if err := xml.NewDecoder(file.Body).Decode(&doc); err != nil {
+		doc, err := tei.Decode(file.Body)
+		if err != nil {
 			http.Error(w, "Could not read the extracted bibliographic data.", http.StatusInternalServerError)
 			return
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		data := struct {
-			pageData
-			PaperUUID string
-			TEIDoc    tei.Document
-		}{
-			pageData:  newPageData(r, hankoAPIURL),
-			PaperUUID: paperUUID.String(),
-			TEIDoc:    doc,
+		if err := tmpl.ExecuteTemplate(w, "papers/partials/pdf-extracted-content", doc); err != nil {
+			http.Error(w, "Could not display the extracted bibliographic data.", http.StatusInternalServerError)
 		}
-		renderTemplate(w, r, tmpl, data)
 	})
 }
 

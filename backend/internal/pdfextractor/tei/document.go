@@ -1,12 +1,29 @@
 // Package tei defines XML-serializable structs representing GROBID TEI-XML documents.
 package tei
 
-import "encoding/xml"
+import (
+	"encoding/xml"
+	"fmt"
+	"io"
+)
 
 type Document struct {
 	XMLName xml.Name `xml:"TEI"`
 	Header  Header   `xml:"teiHeader"`
 	Text    Text     `xml:"text"`
+}
+
+// Decode reads a TEI XML document from r.
+func Decode(r io.Reader) (Document, error) {
+	if r == nil {
+		return Document{}, fmt.Errorf("parse TEI XML: nil reader")
+	}
+
+	var doc Document
+	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
+		return Document{}, fmt.Errorf("decode TEI XML: %w", err)
+	}
+	return doc, nil
 }
 
 type Header struct {

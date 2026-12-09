@@ -1,8 +1,28 @@
 {{ define "papers/pdf/extracted" }}
-<section class="col-span-12 space-y-4">
-  <p>XMLName: {{ .TEIDoc.XMLName}}</p>
-  <p>Header: {{ .TEIDoc.Header}}</p>
-  <p>Text: {{ .TEIDoc.Text}}</p>
+<section
+  class="col-span-12 space-y-4"
+  hx-get="/papers/{{ .PaperUUID }}/pdf/extracted/viewer/content"
+  hx-trigger="load"
+  hx-config="redirect:error"
+  hx-swap="innerHTML"
+  hx-status:4xx="swap:textContent"
+  hx-status:5xx="swap:textContent"
+  hx-on::error="this.querySelector('[role=alert]')?.removeAttribute('hidden')"
+  aria-live="polite"
+>
+  <div class="htmx-indicator card bg-base-200 shadow-xs" role="status">
+    <div class="card-body items-center gap-6 px-6 py-12 text-center sm:py-20">
+      <div class="bg-base-100 rounded-box flex size-20 items-center justify-center shadow-xs" aria-hidden="true">
+        <span class="loading loading-spinner loading-xl text-base-content/60"></span>
+      </div>
+      <div class="max-w-md space-y-3">
+        <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Loading bibliographic data…</h2>
+        <p class="text-base-content/70 text-base leading-relaxed">
+          The first time you open this viewer for a paper, extracting data from the PDF can take up to a minute.
+        </p>
+      </div>
+    </div>
+  </div>
+  <p role="alert" hidden>Could not load the extracted bibliographic data.</p>
 </section>
-
 {{ end }}

@@ -1,8 +1,6 @@
 package pdfextractor
 
 import (
-	"encoding/xml"
-	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -13,13 +11,9 @@ import (
 
 // ParseTEI decodes a GROBID TEI-XML document from r and maps it to paper.Paper.
 func ParseTEI(r io.Reader) (paper.Paper, error) {
-	if r == nil {
-		return paper.Paper{}, fmt.Errorf("parse TEI XML: nil reader")
-	}
-
-	var doc tei.Document
-	if err := xml.NewDecoder(r).Decode(&doc); err != nil {
-		return paper.Paper{}, fmt.Errorf("decode TEI XML: %w", err)
+	doc, err := tei.Decode(r)
+	if err != nil {
+		return paper.Paper{}, err
 	}
 
 	return PaperFromDocument(doc), nil
