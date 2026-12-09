@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"uuid"
 
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
@@ -152,7 +151,6 @@ func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paper
 			return
 		}
 
-		time.Sleep(3 * time.Second)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := tmpl.ExecuteTemplate(w, "papers/partials/pdf-extracted-content", doc); err != nil {
 			http.Error(w, "Could not display the extracted bibliographic data.", http.StatusInternalServerError)
