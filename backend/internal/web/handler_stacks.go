@@ -797,7 +797,7 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-files", data); err != nil {
+		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-pdf-upload-result", data); err != nil {
 			logger.Error("render PDF section after removal", "paperUUID", paperUUID, "error", err.Error())
 		}
 	})
