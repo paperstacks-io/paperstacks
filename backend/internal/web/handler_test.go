@@ -317,6 +317,9 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 					t.Fatal("failed request detached PDF")
 				}
 			} else if updated.StorageKeyPDF != "" || !strings.Contains(response, `id="paper-pdf-`+paperUUID+`"`) ||
+				!strings.Contains(response, `hx-swap-oob="innerHTML:#stack-paper-pdf-`+paperUUID+`"`) ||
+				!strings.Contains(response, `aria-disabled="true"`) ||
+				strings.Contains(response, `href="/papers/`+paperUUID+`/pdf/viewer"`) ||
 				!strings.Contains(response, `hx-put="/stacks/`+stackUUID+`/papers/`+paperUUID+`/pdf"`) ||
 				!strings.Contains(response, `type="file"`) || strings.Contains(response, "Download") || strings.Contains(response, "hx-delete") || rr.Header().Get("HX-Retarget") != "" {
 				t.Fatalf("expected upload section after removal: paper=%+v body=%s", updated, response)
