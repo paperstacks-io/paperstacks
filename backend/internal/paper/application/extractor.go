@@ -22,7 +22,7 @@ func (s *PaperService) DeleteFulltextTEI(ctx context.Context, paperUUID string) 
 	if paper.StorageKeyFulltextTEI == "" {
 		return nil
 	}
-	if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil {
+	if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
 		return fmt.Errorf("delete fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
 	}
 	if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
