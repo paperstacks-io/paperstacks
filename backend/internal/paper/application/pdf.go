@@ -97,16 +97,10 @@ func (s *PaperService) DeletePDF(ctx context.Context, paperUUID string) error {
 		return fmt.Errorf("failed to detach PDF %q: %w", paper.StorageKeyPDF, err)
 	}
 
-	if paper.StorageKeyAnnotatedPDF == "" {
-		return nil
-	}
-
-	if err := s.deleteFromStorage(ctx, paper.StorageKeyAnnotatedPDF); err != nil {
-		return err
-	}
-
-	if err := s.detachAnnotatedPDF(ctx, paper.UUID); err != nil {
-		return err
+	annotationErr := s.DeleteAnnotatedPDF(ctx, paperUUID)
+	teiErr := s.DeleteFulltextTEI(ctx, paperUUID)
+	if err := errors.Join(annotationErr, teiErr); err != nil {
+		return fmt.Errorf("PDF uploaded, but cleanup failed: %w", err)
 	}
 
 	return nil
