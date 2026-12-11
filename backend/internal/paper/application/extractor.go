@@ -13,13 +13,31 @@ import (
 // ErrPDFExtractionUnavailable indicates that PDF extraction is not configured.
 var ErrPDFExtractionUnavailable = errors.New("PDF extraction is unavailable")
 
+// DeleteFulltextTEI deletes the stored TEI document and clears its attachment key.
+func (s *PaperService) DeleteFulltextTEI(ctx context.Context, paperUUID string) error {
+	paper, err := s.GetByUUID(ctx, paperUUID)
+	if err != nil {
+		return err
+	}
+	if paper.StorageKeyFulltextTEI == "" {
+		return nil
+	}
+	if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
+		return fmt.Errorf("delete fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+	}
+	if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+		return fmt.Errorf("detach fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+	}
+	return nil
+}
+
 // CanExtractPDF reports whether the extractor and object storage are configured.
 func (s *PaperService) CanExtractPDF() bool {
 	return s.teiExtractor != nil && s.storage != nil
 }
 
-// ExtractPDF extracts TEI from the paper's original PDF and returns the stored TEI key.
-func (s *PaperService) ExtractPDF(ctx context.Context, paperUUID string) (string, error) {
+// ExtractFulltextTEI extracts TEI from the paper's original PDF and returns the stored TEI key.
+func (s *PaperService) ExtractFulltextTEI(ctx context.Context, paperUUID string) (string, error) {
 	if !s.CanExtractPDF() {
 		return "", ErrPDFExtractionUnavailable
 	}

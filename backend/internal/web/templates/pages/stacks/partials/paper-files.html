@@ -14,12 +14,7 @@
           <label class="label" for="paper-pdf-file-{{ .UUID }}">PDF</label>
           {{ if .StorageKeyPDF }}
           <div class="grid gap-2 sm:grid-cols-2">
-            <a
-              class="btn btn-sm join-item"
-              href="/papers/{{ .UUID }}/pdf"
-              target="_blank"
-              onclick="event.stopPropagation()"
-            >
+            <a class="btn btn-sm join-item" href="/papers/{{ .UUID }}/pdf/viewer" onclick="event.stopPropagation()">
               Open
             </a>
             <button
@@ -51,7 +46,6 @@
           >
             Revert to original PDF
           </button>
-
           {{ end }} {{ else }}
           <input
             id="paper-pdf-file-{{ .UUID }}"

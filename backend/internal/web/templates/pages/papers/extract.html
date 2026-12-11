@@ -1,4 +1,16 @@
 {{ define "papers/pdf/extracted" }}
+
+<header class="col-span-12 flex flex-col gap-4 lg:flex-row lg:items-end">
+  <div class="grow">
+    <div class="breadcrumbs text-xl">
+      <ul>
+        <li><a href="/papers">Papers</a></li>
+        <li>Extracted bibliographic data</li>
+      </ul>
+    </div>
+  </div>
+</header>
+
 <section
   class="col-span-12 space-y-4"
   hx-get="/papers/{{ .PaperUUID }}/pdf/extracted/viewer/content"

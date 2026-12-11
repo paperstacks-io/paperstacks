@@ -124,7 +124,7 @@ func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paper
 				http.NotFound(w, r)
 				return
 			}
-			key, err = paperService.ExtractPDF(ctx, paperUUID.String())
+			key, err = paperService.ExtractFulltextTEI(ctx, paperUUID.String())
 			if err != nil {
 				switch {
 				case errors.Is(err, paperApp.ErrPDFExtractionUnavailable):
