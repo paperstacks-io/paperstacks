@@ -3,9 +3,6 @@ package application
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"log/slog"
 	"strings"
 	"uuid"
 
@@ -80,41 +77,7 @@ func (s *PaperService) Update(ctx context.Context, uuid string, paper domain.Pap
 }
 
 func (s *PaperService) Delete(ctx context.Context, uuid string) error {
-	uuid = strings.TrimSpace(uuid)
-	if err := s.deleteCleanup(ctx, uuid); err != nil {
-		slog.ErrorContext(ctx, "failed to clean up paper files", "uuid", uuid, "error", err)
-	}
-	return s.repo.Delete(ctx, uuid)
-}
-
-func (s *PaperService) deleteCleanup(ctx context.Context, uuid string) error {
-	paper, err := s.GetByUUID(ctx, uuid)
-	if err != nil {
-		return err
-	}
-	attachments := []struct {
-		key    string
-		detach func(context.Context, string) error
-	}{
-		{paper.StorageKeyPDF, s.repo.DetachPDF},
-		{paper.StorageKeyAnnotatedPDF, s.repo.DetachAnnotatedPDF},
-		{paper.StorageKeyFulltextTEI, s.repo.DetachFulltextTEI},
-	}
-
-	var errs []error
-	for _, attachment := range attachments {
-		if attachment.key == "" {
-			continue
-		}
-		if err := s.storage.Delete(ctx, attachment.key); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
-			errs = append(errs, fmt.Errorf("failed to delete stored file %q: %w", attachment.key, err))
-			continue
-		}
-		if err := attachment.detach(ctx, paper.UUID); err != nil {
-			errs = append(errs, fmt.Errorf("failed to detach file %q: %w", attachment.key, err))
-		}
-	}
-	return errors.Join(errs...)
+	return s.repo.Delete(ctx, strings.TrimSpace(uuid))
 }
 
 func (s *PaperService) Search(ctx context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {
