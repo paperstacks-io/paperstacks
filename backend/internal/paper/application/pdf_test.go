@@ -19,9 +19,10 @@ type storedPDF struct {
 }
 
 type mockObjectStorage struct {
-	objects map[string]storedPDF
-	err     error
-	onPut   func() error
+	objects  map[string]storedPDF
+	err      error
+	onPut    func() error
+	onDelete func(string) error
 }
 
 func (m mockObjectStorage) Put(ctx context.Context, input objectstorage.PutObjectInput) (objectstorage.ObjectInfo, error) {
@@ -59,6 +60,11 @@ func (m mockObjectStorage) Get(ctx context.Context, key string) (*objectstorage.
 }
 
 func (m mockObjectStorage) Delete(ctx context.Context, key string) error {
+	if m.onDelete != nil {
+		if err := m.onDelete(key); err != nil {
+			return err
+		}
+	}
 	if m.err != nil {
 		return m.err
 	}
@@ -75,6 +81,103 @@ func setupPDFTestService(t *testing.T) (*PaperService, *paperMemory.Repository) 
 	t.Helper()
 	paperRepo := paperMemory.NewRepository()
 	return NewPaperService(paperRepo, mockObjectStorage{objects: make(map[string]storedPDF)}), paperRepo
+}
+
+func TestUploadPDFCleansUpDerivatives(t *testing.T) {
+	const paperUUID = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
+	const annotationKey, teiKey = "archive/annotated.pdf", "archive/fulltext.tei.xml"
+	annotationErr := errors.New("annotation deletion failed")
+	teiErr := errors.New("TEI deletion failed")
+	for _, tt := range []struct {
+		name                  string
+		annotation, tei       bool
+		missingObjects        bool
+		annotationErr, teiErr error
+	}{
+		{name: "no derivatives"},
+		{name: "annotation only", annotation: true},
+		{name: "TEI only", tei: true},
+		{name: "both derivatives", annotation: true, tei: true},
+		{name: "missing objects clear references", annotation: true, tei: true, missingObjects: true},
+		{name: "annotation failure still deletes TEI", annotation: true, tei: true, annotationErr: annotationErr},
+		{name: "TEI failure still deletes annotation", annotation: true, tei: true, teiErr: teiErr},
+		{name: "both failures are reported", annotation: true, tei: true, annotationErr: annotationErr, teiErr: teiErr},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := paperMemory.NewRepository()
+			paper := domain.Paper{UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "papers/" + paperUUID + "/upload.pdf"}
+			objects := map[string]storedPDF{paper.StorageKeyPDF: {body: []byte("old PDF")}}
+			if tt.annotation {
+				paper.StorageKeyAnnotatedPDF = annotationKey
+				objects[annotationKey] = storedPDF{}
+			}
+			if tt.tei {
+				paper.StorageKeyFulltextTEI = teiKey
+				objects[teiKey] = storedPDF{}
+			}
+			if tt.missingObjects {
+				delete(objects, annotationKey)
+				delete(objects, teiKey)
+			}
+			if _, err := repo.Save(ctx, paper); err != nil {
+				t.Fatal(err)
+			}
+			var deleted []string
+			store := mockObjectStorage{objects: objects, onDelete: func(key string) error {
+				deleted = append(deleted, key)
+				if tt.missingObjects {
+					return objectstorage.ErrObjectNotFound
+				}
+				if key == annotationKey {
+					return tt.annotationErr
+				}
+				return tt.teiErr
+			}}
+			service := NewPaperService(repo, store)
+			key, err := service.UploadPDF(ctx, domain.UploadPDFOptions{PaperUUID: paperUUID, File: bytes.NewBufferString("%PDF-1.4\nnew PDF")})
+			if key != paper.StorageKeyPDF || (err != nil) != (tt.annotationErr != nil || tt.teiErr != nil) {
+				t.Fatalf("UploadPDF = %q, %v", key, err)
+			}
+			for _, wantErr := range []error{tt.annotationErr, tt.teiErr} {
+				if wantErr != nil && !errors.Is(err, wantErr) {
+					t.Fatalf("error %v does not wrap %v", err, wantErr)
+				}
+			}
+			wantDeletes := 0
+			if tt.annotation {
+				wantDeletes++
+			}
+			if tt.tei {
+				wantDeletes++
+			}
+			if len(deleted) != wantDeletes {
+				t.Fatalf("delete calls = %v, want %d", deleted, wantDeletes)
+			}
+			got, err := repo.GetByUUID(ctx, paperUUID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.annotationErr == nil {
+				paper.StorageKeyAnnotatedPDF = ""
+			}
+			if tt.teiErr == nil {
+				paper.StorageKeyFulltextTEI = ""
+			}
+			paper.CreatedAt, paper.UpdatedAt = got.CreatedAt, got.UpdatedAt
+			if !reflect.DeepEqual(got, paper) {
+				t.Fatalf("paper = %#v, want %#v", got, paper)
+			}
+			for objectKey, wantExists := range map[string]bool{annotationKey: tt.annotationErr != nil, teiKey: tt.teiErr != nil, key: true} {
+				if _, exists := objects[objectKey]; exists != wantExists {
+					t.Fatalf("object %q exists = %v, want %v", objectKey, exists, wantExists)
+				}
+			}
+			if string(objects[key].body) != "%PDF-1.4\nnew PDF" {
+				t.Fatal("replacement PDF was not preserved")
+			}
+		})
+	}
 }
 
 func TestUploadPDFSuccess(t *testing.T) {

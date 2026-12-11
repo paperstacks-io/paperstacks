@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -20,6 +21,12 @@ func (s *PaperService) UploadPDF(
 	}
 	if err := s.attachPDF(ctx, opts.PaperUUID, key); err != nil {
 		return "", fmt.Errorf("failed to update paper PDF key: %w", err)
+	}
+
+	annotationErr := s.DeleteAnnotatedPDF(ctx, opts.PaperUUID)
+	teiErr := s.DeleteFulltextTEI(ctx, opts.PaperUUID)
+	if err := errors.Join(annotationErr, teiErr); err != nil {
+		return key, fmt.Errorf("PDF uploaded, but cleanup failed: %w", err)
 	}
 	return key, nil
 }
@@ -127,7 +134,7 @@ func (s *PaperService) DeleteAnnotatedPDF(ctx context.Context, paperUUID string)
 }
 
 func (s *PaperService) deleteFromStorage(ctx context.Context, key string) error {
-	if err := s.storage.Delete(ctx, key); err != nil {
+	if err := s.storage.Delete(ctx, key); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
 		return fmt.Errorf("failed to delete stored PDF %q: %w", key, err)
 	}
 	return nil
