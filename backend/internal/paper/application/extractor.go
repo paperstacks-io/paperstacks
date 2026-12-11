@@ -36,8 +36,8 @@ func (s *PaperService) CanExtractPDF() bool {
 	return s.teiExtractor != nil && s.storage != nil
 }
 
-// ExtractPDF extracts TEI from the paper's original PDF and returns the stored TEI key.
-func (s *PaperService) ExtractPDF(ctx context.Context, paperUUID string) (string, error) {
+// ExtractFulltextTEI extracts TEI from the paper's original PDF and returns the stored TEI key.
+func (s *PaperService) ExtractFulltextTEI(ctx context.Context, paperUUID string) (string, error) {
 	if !s.CanExtractPDF() {
 		return "", ErrPDFExtractionUnavailable
 	}

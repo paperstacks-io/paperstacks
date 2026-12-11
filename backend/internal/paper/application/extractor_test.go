@@ -98,7 +98,7 @@ func (extract testTEIExtractor) ExtractFulltext(ctx context.Context, pdf io.Read
 	return extract(ctx, pdf)
 }
 
-func TestExtractPDFUnavailable(t *testing.T) {
+func TestExtractFulltextTEIUnavailable(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		service *PaperService
@@ -112,15 +112,15 @@ func TestExtractPDFUnavailable(t *testing.T) {
 			if tt.service.CanExtractPDF() {
 				t.Fatal("PDF extraction reported available")
 			}
-			key, err := tt.service.ExtractPDF(t.Context(), "paper")
+			key, err := tt.service.ExtractFulltextTEI(t.Context(), "paper")
 			if key != "" || !errors.Is(err, ErrPDFExtractionUnavailable) {
-				t.Fatalf("ExtractPDF() = %q, %v; want empty key and ErrPDFExtractionUnavailable", key, err)
+				t.Fatalf("ExtractFulltextTEI() = %q, %v; want empty key and ErrPDFExtractionUnavailable", key, err)
 			}
 		})
 	}
 }
 
-func TestExtractPDF(t *testing.T) {
+func TestExtractFulltextTEI(t *testing.T) {
 	const (
 		paperUUID = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
 		pdfKey    = "archive/original.pdf"
@@ -169,9 +169,9 @@ func TestExtractPDF(t *testing.T) {
 			if !service.CanExtractPDF() {
 				t.Fatal("PDF extraction reported unavailable with both dependencies configured")
 			}
-			key, err := service.ExtractPDF(ctx, " "+paperUUID+" ")
+			key, err := service.ExtractFulltextTEI(ctx, " "+paperUUID+" ")
 			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("ExtractPDF error = %v, want %v", err, tt.wantErr)
+				t.Fatalf("ExtractFulltextTEI error = %v, want %v", err, tt.wantErr)
 			}
 			paper, err := repo.GetByUUID(ctx, paperUUID)
 			if err != nil {
