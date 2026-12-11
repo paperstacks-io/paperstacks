@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"testing"
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
@@ -12,6 +13,86 @@ import (
 )
 
 type testTEIExtractor func(context.Context, io.Reader) ([]byte, error)
+
+type teiDetachFailingRepository struct {
+	domain.Repository
+	err error
+}
+
+func (r teiDetachFailingRepository) DetachFulltextTEI(context.Context, string) error {
+	return r.err
+}
+
+func TestDeleteFulltextTEI(t *testing.T) {
+	const paperUUID = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
+	const teiKey = "archive/custom.tei.xml"
+	storageErr := errors.New("storage unavailable")
+	detachErr := errors.New("database unavailable")
+	for _, tt := range []struct {
+		name          string
+		key           string
+		missingPaper  bool
+		missingObject bool
+		storageErr    error
+		detachErr     error
+		wantErr       error
+	}{
+		{name: "deletes recorded TEI and preserves PDFs", key: teiKey},
+		{name: "already missing object", key: teiKey, missingObject: true},
+		{name: "no attachment skips storage", storageErr: storageErr},
+		{name: "missing paper", key: teiKey, missingPaper: true, wantErr: domain.ErrPaperNotFound},
+		{name: "storage failure preserves attachment", key: teiKey, storageErr: storageErr, wantErr: storageErr},
+		{name: "detach failure is reported", key: teiKey, detachErr: detachErr, wantErr: detachErr},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := memory.NewRepository()
+			paper := domain.Paper{UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "original.pdf", StorageKeyAnnotatedPDF: "annotated.pdf", StorageKeyFulltextTEI: tt.key}
+			if !tt.missingPaper {
+				var err error
+				paper, err = repo.Save(ctx, paper)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			objects := map[string]storedPDF{"original.pdf": {}, "annotated.pdf": {}}
+			if !tt.missingObject {
+				objects[teiKey] = storedPDF{}
+			}
+			var repository domain.Repository = repo
+			if tt.detachErr != nil {
+				repository = teiDetachFailingRepository{Repository: repo, err: tt.detachErr}
+			}
+			service := NewPaperService(repository, mockObjectStorage{objects: objects, err: tt.storageErr})
+			if err := service.DeleteFulltextTEI(ctx, " "+paperUUID+" "); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("DeleteFulltextTEI error = %v, want %v", err, tt.wantErr)
+			}
+			_, exists := objects[teiKey]
+			wantObject := !tt.missingObject && (tt.missingPaper || tt.key == "" || tt.storageErr != nil)
+			if exists != wantObject {
+				t.Fatalf("TEI object exists = %v, want %v", exists, wantObject)
+			}
+			for _, key := range []string{"original.pdf", "annotated.pdf"} {
+				if _, ok := objects[key]; !ok {
+					t.Fatalf("deleted PDF %q", key)
+				}
+			}
+			if !tt.missingPaper {
+				got, err := repo.GetByUUID(ctx, paperUUID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tt.wantErr == nil && tt.key != "" {
+					paper.StorageKeyFulltextTEI = ""
+					paper.UpdatedAt = got.UpdatedAt
+				}
+				if !reflect.DeepEqual(got, paper) {
+					t.Fatalf("paper after deletion = %#v, want %#v", got, paper)
+				}
+			}
+		})
+	}
+}
 
 func (extract testTEIExtractor) ExtractFulltext(ctx context.Context, pdf io.Reader) ([]byte, error) {
 	return extract(ctx, pdf)

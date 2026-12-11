@@ -13,6 +13,24 @@ import (
 // ErrPDFExtractionUnavailable indicates that PDF extraction is not configured.
 var ErrPDFExtractionUnavailable = errors.New("PDF extraction is unavailable")
 
+// DeleteFulltextTEI deletes the stored TEI document and clears its attachment key.
+func (s *PaperService) DeleteFulltextTEI(ctx context.Context, paperUUID string) error {
+	paper, err := s.GetByUUID(ctx, paperUUID)
+	if err != nil {
+		return err
+	}
+	if paper.StorageKeyFulltextTEI == "" {
+		return nil
+	}
+	if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil {
+		return fmt.Errorf("delete fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+	}
+	if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+		return fmt.Errorf("detach fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
+	}
+	return nil
+}
+
 // CanExtractPDF reports whether the extractor and object storage are configured.
 func (s *PaperService) CanExtractPDF() bool {
 	return s.teiExtractor != nil && s.storage != nil
