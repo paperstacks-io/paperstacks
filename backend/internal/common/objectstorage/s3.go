@@ -2,6 +2,7 @@ package objectstorage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go/middleware"
 )
 
@@ -89,6 +91,10 @@ func (s *S3Store) Get(ctx context.Context, key string) (*Object, error) {
 		Key:    aws.String(key),
 	})
 	if err != nil {
+		var missingKey *types.NoSuchKey
+		if errors.As(err, &missingKey) {
+			return nil, fmt.Errorf("get object %q: %w: %w", key, ErrObjectNotFound, err)
+		}
 		return nil, fmt.Errorf("get object %q: %w", key, err)
 	}
 
