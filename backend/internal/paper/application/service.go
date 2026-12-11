@@ -3,6 +3,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -91,31 +92,29 @@ func (s *PaperService) deleteCleanup(ctx context.Context, uuid string) error {
 	if err != nil {
 		return err
 	}
-	if paper.StorageKeyPDF != "" {
-		if err := s.storage.Delete(ctx, paper.StorageKeyPDF); err != nil {
-			return fmt.Errorf("failed to delete stored PDF %q: %w", paper.StorageKeyPDF, err)
+	attachments := []struct {
+		key    string
+		detach func(context.Context, string) error
+	}{
+		{paper.StorageKeyPDF, s.repo.DetachPDF},
+		{paper.StorageKeyAnnotatedPDF, s.repo.DetachAnnotatedPDF},
+		{paper.StorageKeyFulltextTEI, s.repo.DetachFulltextTEI},
+	}
+
+	var errs []error
+	for _, attachment := range attachments {
+		if attachment.key == "" {
+			continue
 		}
-		if err := s.repo.DetachPDF(ctx, paper.UUID); err != nil {
-			return fmt.Errorf("failed to detach PDF %q: %w", paper.StorageKeyPDF, err)
+		if err := s.storage.Delete(ctx, attachment.key); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
+			errs = append(errs, fmt.Errorf("failed to delete stored file %q: %w", attachment.key, err))
+			continue
+		}
+		if err := attachment.detach(ctx, paper.UUID); err != nil {
+			errs = append(errs, fmt.Errorf("failed to detach file %q: %w", attachment.key, err))
 		}
 	}
-	if paper.StorageKeyAnnotatedPDF != "" {
-		if err := s.storage.Delete(ctx, paper.StorageKeyAnnotatedPDF); err != nil {
-			return fmt.Errorf("failed to delete stored annotated PDF %q: %w", paper.StorageKeyAnnotatedPDF, err)
-		}
-		if err := s.repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
-			return fmt.Errorf("failed to detach annotated PDF %q: %w", paper.StorageKeyAnnotatedPDF, err)
-		}
-	}
-	if paper.StorageKeyFulltextTEI != "" {
-		if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil {
-			return fmt.Errorf("failed to delete stored TEI %q: %w", paper.StorageKeyFulltextTEI, err)
-		}
-		if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
-			return fmt.Errorf("failed to detach TEI %q: %w", paper.StorageKeyFulltextTEI, err)
-		}
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (s *PaperService) Search(ctx context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {

@@ -3,9 +3,12 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"uuid"
 
+	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 )
@@ -17,6 +20,91 @@ type deleteFailingRepository struct {
 
 func (r deleteFailingRepository) Delete(context.Context, string) error {
 	return r.err
+}
+
+func TestDeleteCleanupContinuesAfterFailures(t *testing.T) {
+	storageErr := errors.New("original deletion failed")
+	teiErr := errors.New("TEI deletion failed")
+	detachErr := errors.New("original detachment failed")
+	for _, tc := range []struct {
+		name                          string
+		storageErr, teiErr, detachErr error
+		missingObjects                bool
+	}{
+		{name: "first storage deletion fails", storageErr: storageErr},
+		{name: "first detachment fails", detachErr: detachErr},
+		{name: "multiple errors are joined", storageErr: storageErr, teiErr: teiErr},
+		{name: "missing objects are detached", missingObjects: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := memory.NewRepository()
+			paper := domain.Paper{UUID: "cleanup-paper", Title: "Keep title", StorageKeyPDF: "original.pdf", StorageKeyAnnotatedPDF: "annotated.pdf", StorageKeyFulltextTEI: "fulltext.tei"}
+			var err error
+			paper, err = repo.Save(ctx, paper)
+			if err != nil {
+				t.Fatal(err)
+			}
+			objects := map[string]storedPDF{"unrelated.pdf": {}}
+			keys := []string{paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, paper.StorageKeyFulltextTEI}
+			if !tc.missingObjects {
+				for _, key := range keys {
+					objects[key] = storedPDF{}
+				}
+			}
+			var deleted []string
+			store := mockObjectStorage{objects: objects, onDelete: func(key string) error {
+				deleted = append(deleted, key)
+				if tc.missingObjects {
+					return fmt.Errorf("delete: %w", objectstorage.ErrObjectNotFound)
+				}
+				if key == "original.pdf" {
+					return tc.storageErr
+				}
+				if key == "fulltext.tei" {
+					return tc.teiErr
+				}
+				return nil
+			}}
+			var repository domain.Repository = repo
+			if tc.detachErr != nil {
+				repository = detachFailingRepository{Repository: repo, err: tc.detachErr}
+			}
+			service := NewPaperService(repository, store)
+			err = service.deleteCleanup(ctx, " "+paper.UUID+" ")
+			if tc.missingObjects && err != nil {
+				t.Fatalf("missing objects: %v", err)
+			}
+			for _, wantErr := range []error{tc.storageErr, tc.teiErr, tc.detachErr} {
+				if wantErr != nil && !errors.Is(err, wantErr) {
+					t.Fatalf("error %v does not wrap %v", err, wantErr)
+				}
+			}
+			if !reflect.DeepEqual(deleted, keys) {
+				t.Fatalf("delete calls = %v, want %v", deleted, keys)
+			}
+			for key, wantExists := range map[string]bool{"original.pdf": tc.storageErr != nil, "annotated.pdf": false, "fulltext.tei": tc.teiErr != nil, "unrelated.pdf": true} {
+				if _, exists := objects[key]; exists != wantExists {
+					t.Fatalf("object %q exists = %v, want %v", key, exists, wantExists)
+				}
+			}
+			got, err := repo.GetByUUID(ctx, paper.UUID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.storageErr == nil && tc.detachErr == nil {
+				paper.StorageKeyPDF = ""
+			}
+			paper.StorageKeyAnnotatedPDF = ""
+			if tc.teiErr == nil {
+				paper.StorageKeyFulltextTEI = ""
+			}
+			paper.UpdatedAt = got.UpdatedAt
+			if !reflect.DeepEqual(got, paper) {
+				t.Fatalf("paper = %#v, want %#v", got, paper)
+			}
+		})
+	}
 }
 
 func TestServiceDeleteCleansUpFiles(t *testing.T) {
