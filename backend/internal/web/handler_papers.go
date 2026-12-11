@@ -11,6 +11,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor/tei"
@@ -119,7 +120,11 @@ func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paper
 		}
 
 		key := paper.StorageKeyFulltextTEI
-		if key == "" {
+		var file *paperDomain.StorageFile
+		if key != "" {
+			file, err = paperService.OpenStorageFile(ctx, key)
+		}
+		if key == "" || errors.Is(err, objectstorage.ErrObjectNotFound) {
 			if paper.StorageKeyPDF == "" {
 				http.NotFound(w, r)
 				return
@@ -136,9 +141,9 @@ func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paper
 				}
 				return
 			}
+			file, err = paperService.OpenStorageFile(ctx, key)
 		}
 
-		file, err := paperService.OpenStorageFile(ctx, key)
 		if err != nil {
 			http.Error(w, "Could not open the extracted bibliographic data.", http.StatusInternalServerError)
 			return
