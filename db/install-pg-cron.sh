@@ -2,7 +2,7 @@
 
 set -eu
 
-PG_CRON_VERSION="${PG_CRON_VERSION:-1.6.7}"
+PG_CRON_VERSION="${PG_CRON_VERSION:-1.6.8}"
 PG_CONFIG="/usr/local/bin/pg_config"
 
 PG_CRON_LIB="$($PG_CONFIG --pkglibdir)/pg_cron.so"

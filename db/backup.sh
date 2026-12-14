@@ -2,39 +2,45 @@
 set -eu
 
 mode="${1:-full}"
-case "$mode" in
-    full|incremental) ;;
-    *)
-        echo "Usage: backup.sh [full|incremental]" >&2
-        exit 1
-        ;;
-esac
+if [ "$mode" != full ] && [ "$mode" != incremental ]; then
+  echo "Usage: backup.sh [full|incremental]" >&2
+  exit 1
+fi
 
-export PGPASSWORD="$(cat /run/secrets/db_backup_password)"
+PGPASSWORD="$(cat /run/secrets/db_backup_password)"
+export PGPASSWORD
 if ! mkdir /backups/.backup-lock; then
-    echo "Another backup is running or a stale lock exists" >&2
-    exit 1
+  echo "Another backup is running or a stale lock exists" >&2
+  exit 1
 fi
 trap 'rmdir /backups/.backup-lock' EXIT
 
-set --
+incremental_arg=""
 if [ "$mode" = incremental ]; then
-    if [ ! -f /backups/latest/backup_manifest ]; then
-        echo "Create a full backup first" >&2
-        exit 1
-    fi
-    set -- --incremental=/backups/latest/backup_manifest
+  if [ ! -f /backups/latest/backup_manifest ]; then
+    echo "Create a full backup first" >&2
+    exit 1
+  fi
+  incremental_arg="--incremental=/backups/latest/backup_manifest"
 fi
 
-backup_dir="/backups/$(date -u +%Y%m%dT%H%M%SZ)"
-test ! -e "$backup_dir"
-mkdir "$backup_dir.partial"
+# Perform the backup
+mkdir /tmp/backup
 
-pg_basebackup --host="${PGHOST:-db}" --username=paperstacks_backup --no-password \
-    --pgdata="$backup_dir.partial" --format=tar --compress=gzip \
-    "$@" --wal-method=stream --checkpoint=fast --progress
-pg_verifybackup --no-parse-wal "$backup_dir.partial"
+pg_basebackup --host=db --username=paperstacks_backup --no-password \
+  --pgdata=/tmp/backup --format=tar --compress=gzip \
+  ${incremental_arg:+"$incremental_arg"} \
+  --wal-method=stream --checkpoint=fast --progress
 
-mv "$backup_dir.partial" "$backup_dir"
-ln -sfn "$(basename "$backup_dir")" /backups/latest
+pg_verifybackup --no-parse-wal /tmp/backup
+
+# Transfer the backup to the host only after verification succeeds.
+backup_name="$(date -u +%Y-%m-%d_T%H%M%SZ)-$mode"
+backup_dir="/backups/$backup_name"
+if [ -e "$backup_dir" ]; then
+  echo "Backup destination already exists: $backup_dir" >&2
+  exit 1
+fi
+mv /tmp/backup "$backup_dir"
+ln -sfn "$backup_name" /backups/latest
 echo "Verified backup: $backup_dir"

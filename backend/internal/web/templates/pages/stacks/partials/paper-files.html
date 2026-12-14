@@ -1,31 +1,26 @@
 {{ define "stacks/partials/paper-files" }}
 
-<div id="paper-files" class="card bg-base-200 shadow-xs">
+<div id="paper-files" class="card card-sm bg-base-200 shadow-xs">
   <div class="card-body">
-    <h2 class="card-title">Paper Files</h2>
+    <h2 id="paper-metadata-heading" class="card-title">Paper files</h2>
     <div id="paper-pdf-{{ .UUID }}">
       <form
-        hx-put="/app/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf"
+        hx-put="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf"
         hx-encoding="multipart/form-data"
         hx-target="#paper-files"
         hx-swap="outerHTML"
       >
         <fieldset class="fieldset">
           <label class="label" for="paper-pdf-file-{{ .UUID }}">PDF</label>
-          {{ if .PDFStorageKey }}
+          {{ if .StorageKeyPDF }}
           <div class="grid gap-2 sm:grid-cols-2">
-            <a
-              class="btn btn-sm join-item"
-              href="/app/papers/{{ .UUID }}/pdf"
-              target="_blank"
-              onclick="event.stopPropagation()"
-            >
+            <a class="btn btn-sm join-item" href="/papers/{{ .UUID }}/pdf/viewer" onclick="event.stopPropagation()">
               Open
             </a>
             <button
               class="btn btn-sm join-item"
               type="button"
-              hx-delete="/app/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf"
+              hx-delete="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf"
               hx-target="#paper-files"
               hx-swap="outerHTML"
               hx-disable="this"
@@ -35,7 +30,23 @@
               Remove
             </button>
           </div>
-          {{ else }}
+
+          {{ if .StorageKeyAnnotatedPDF }}
+
+          <label class="label" for="paper-pdf-file-{{ .UUID }}">Annotated PDF</label>
+          <button
+            class="btn btn-sm join-item"
+            type="button"
+            hx-delete="/stacks/{{ .StackUUID }}/papers/{{ .UUID }}/pdf/annotated"
+            hx-target="#paper-files"
+            hx-swap="outerHTML"
+            hx-disable="this"
+            hx-confirm="Revert to the original PDF? All saved annotations will be deleted."
+            onclick="event.stopPropagation()"
+          >
+            Revert to original PDF
+          </button>
+          {{ end }} {{ else }}
           <input
             id="paper-pdf-file-{{ .UUID }}"
             name="file"
@@ -48,6 +59,13 @@
           {{ end }}
         </fieldset>
       </form>
+
+      {{ if and .FeaturePDFExtractorEnabled .StorageKeyPDF }}
+      <fieldset class="fieldset">
+        <legend class="label">Bibliographic data extracted from PDF (beta)</legend>
+        <a class="btn btn-sm" href="/papers/{{ .UUID }}/pdf/extracted/viewer">Open</a>
+      </fieldset>
+      {{ end }}
     </div>
   </div>
 </div>

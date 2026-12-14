@@ -13,37 +13,73 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository()
 	paper := domain.Paper{UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
-	if _, err := repo.Save(ctx, paper); err != nil {
+	paper.StorageKeyAnnotatedPDF = "pdf/annotated.pdf"
+	want, err := repo.Save(ctx, paper)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if want.CreatedAt.IsZero() || !want.UpdatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("saved timestamps = %v, %v", want.CreatedAt, want.UpdatedAt)
 	}
 	if err := repo.AttachPDF(ctx, paper.UUID, "pdf/test.pdf"); err != nil {
 		t.Fatal(err)
 	}
-	want := paper
-	want.PDFStorageKey = "pdf/test.pdf"
+	want.StorageKeyPDF = "pdf/test.pdf"
+	if err := repo.AttachFulltextTEI(ctx, paper.UUID, "tei/fulltext.xml"); err != nil {
+		t.Fatal(err)
+	}
+	want.StorageKeyFulltextTEI = "tei/fulltext.xml"
 	got, err := repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("attaching files did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after attach = %#v, %v; want %#v", got, err, want)
 	}
 
 	paper.Title = "Edited"
+	paper.StorageKeyAnnotatedPDF = ""
 	if err := repo.Update(ctx, paper.UUID, paper); err != nil {
 		t.Fatal(err)
 	}
 	want.Title = paper.Title
 	got, err = repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("editing paper did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after stale edit = %#v, %v; want %#v", got, err, want)
 	}
 	if err := repo.DetachPDF(ctx, paper.UUID); err != nil {
 		t.Fatal(err)
 	}
+	detached, err := repo.GetByUUID(ctx, paper.UUID)
+	if err != nil || !detached.UpdatedAt.After(want.UpdatedAt) {
+		t.Fatalf("detaching PDF did not advance UpdatedAt: %v, %v", detached.UpdatedAt, err)
+	}
+	if detached.StorageKeyAnnotatedPDF != want.StorageKeyAnnotatedPDF {
+		t.Fatalf("detaching the original PDF changed the annotated key to %q", detached.StorageKeyAnnotatedPDF)
+	}
+	if err := repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+		t.Fatal(err)
+	}
 	// A stale edit must not restore a removed attachment either.
 	if err := repo.Update(ctx, paper.UUID, got); err != nil {
 		t.Fatal(err)
 	}
-	want.PDFStorageKey = ""
+	want.StorageKeyPDF = ""
+	want.StorageKeyAnnotatedPDF = ""
+	want.StorageKeyFulltextTEI = ""
 	got, err = repo.GetByUUID(ctx, paper.UUID)
+	if !got.UpdatedAt.After(detached.UpdatedAt) {
+		t.Fatalf("stale edit did not advance UpdatedAt: %v", got.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after remove and stale edit = %#v, %v; want %#v", got, err, want)
 	}
@@ -57,6 +93,12 @@ func TestPDFAttachmentMissingPaper(t *testing.T) {
 	}
 	if err := repo.DetachPDF(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("DetachPDF error = %v, want ErrPaperNotFound", err)
+	}
+	if err := repo.AttachFulltextTEI(ctx, "missing", "tei/fulltext.xml"); !errors.Is(err, domain.ErrPaperNotFound) {
+		t.Fatalf("AttachFulltextTEI error = %v, want ErrPaperNotFound", err)
+	}
+	if err := repo.DetachFulltextTEI(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
+		t.Fatalf("DetachFulltextTEI error = %v, want ErrPaperNotFound", err)
 	}
 }
 

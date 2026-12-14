@@ -1,0 +1,9 @@
+{{ define "stacks/partials/paper-pdf-upload-result" }}
+
+<!-- prettier-ignore -->
+{{ template "stacks/partials/paper-files" . }}
+<!-- prettier-ignore -->
+<div hx-swap-oob="innerHTML:#stack-paper-pdf-{{ .UUID }}">
+  {{ template "stacks/partials/paper-pdf-link" . }}
+</div>
+{{ end }}

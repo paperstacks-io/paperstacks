@@ -20,7 +20,7 @@ import (
 
 const invalidStackNameMessage = "Stack name must be 1-80 characters and contain only letters, numbers, spaces, or - _ . , : ' & / ( ) + #."
 
-const stacksPageURL = "/app/stacks"
+const stacksPageURL = "/stacks"
 
 const (
 	oneMiB int64 = 1 << 20
@@ -57,8 +57,8 @@ type citationStyleViewData struct {
 }
 
 var citationStyles = []citationStyleViewData{
-	{Label: "IEEE", URL: "/app/assets/csl/ieee.csl"},
-	{Label: "APA", URL: "/app/assets/csl/apa.csl"},
+	{Label: "IEEE", URL: "/assets/csl/ieee.csl"},
+	{Label: "APA", URL: "/assets/csl/apa.csl"},
 }
 
 type citationViewData struct {
@@ -91,8 +91,9 @@ type stacksPageData struct {
 
 type paperInfoData struct {
 	paperDomain.Paper
-	StackUUID      string
-	PDFUnavailable bool
+	StackUUID                  string
+	PDFUnavailable             bool
+	FeaturePDFExtractorEnabled bool
 }
 
 func handleStacksDetailPage(
@@ -336,10 +337,12 @@ func handleStackPaperCitation(
 	})
 }
 
-func handleStackPaperInfo(
+func handleStackPaperPartial(
 	logger *slog.Logger,
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
+	templateName string,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -363,8 +366,10 @@ func handleStackPaperInfo(
 			return
 		}
 
-		if err := tmpl.ExecuteTemplate(w, "stacks/partials/paper-info", paperInfoData{
-			Paper: paper, StackUUID: r.PathValue("stackUUID"),
+		if err := tmpl.ExecuteTemplate(w, templateName, paperInfoData{
+			Paper:                      paper,
+			StackUUID:                  r.PathValue("stackUUID"),
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
 		}); err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		}
@@ -500,7 +505,7 @@ func handleStackCreate(
 			return
 		}
 
-		hxLocation(w, "/app/stacks/"+stack.UUID, http.StatusCreated)
+		hxLocation(w, "/stacks/"+stack.UUID, http.StatusCreated)
 	})
 }
 
@@ -581,7 +586,7 @@ func handleStackPaperRemove(
 			return
 		}
 
-		detailURL := "/app/stacks/" + stackUUID
+		detailURL := "/stacks/" + stackUUID
 		if isHTMX(r) {
 			hxLocation(w, detailURL, http.StatusOK)
 			return
@@ -630,10 +635,9 @@ func handleStackVisibilityUpdate(
 	})
 }
 
-func renderPaperPDFSection(w http.ResponseWriter, tmpl *template.Template, status int, data paperInfoData) error {
+func renderPaperPDFSection(w http.ResponseWriter, tmpl *template.Template, templateName string, data paperInfoData) error {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	return tmpl.ExecuteTemplate(w, "stacks/partials/paper-files", data)
+	return tmpl.ExecuteTemplate(w, templateName, data)
 }
 
 func handlePaperUploadPDF(
@@ -641,12 +645,15 @@ func handlePaperUploadPDF(
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
 	stackService *stackApp.StackService,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stackUUID := r.PathValue("stackUUID")
 		paperUUID := r.PathValue("paperUUID")
 		data := paperInfoData{
-			Paper: paperDomain.Paper{UUID: paperUUID}, StackUUID: stackUUID,
+			Paper:                      paperDomain.Paper{UUID: paperUUID},
+			StackUUID:                  stackUUID,
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
 		}
 
 		renderError := func(status int, message string) {
@@ -723,7 +730,7 @@ func handlePaperUploadPDF(
 			return
 		}
 
-		if err := renderPaperPDFSection(w, tmpl, http.StatusOK, data); err != nil {
+		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-pdf-upload-result", data); err != nil {
 			logger.Error("render PDF section after upload", "paperUUID", paperUUID, "error", err.Error())
 		}
 	})
@@ -734,6 +741,8 @@ func handlePaperDeletePDF(
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
 	stackService *stackApp.StackService,
+	annotatedOnly bool,
+	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stackUUID := r.PathValue("stackUUID")
@@ -765,14 +774,22 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		err = paperService.DeletePDF(r.Context(), paperUUID)
+		if annotatedOnly {
+			err = paperService.DeleteAnnotatedPDF(r.Context(), paperUUID)
+		} else {
+			err = paperService.DeletePDF(r.Context(), paperUUID)
+		}
 		if err != nil {
 			logger.Error("delete paper PDF", "paperUUID", paperUUID, "error", err.Error())
 			renderError(http.StatusInternalServerError, "The PDF could not be removed. Please try again.")
 			return
 		}
 
-		data := paperInfoData{Paper: paperDomain.Paper{UUID: paperUUID}, StackUUID: stackUUID}
+		data := paperInfoData{
+			Paper:                      paperDomain.Paper{UUID: paperUUID},
+			StackUUID:                  stackUUID,
+			FeaturePDFExtractorEnabled: pdfExtractorEnabled,
+		}
 		data.Paper, err = paperService.GetByUUID(r.Context(), paperUUID)
 		if err != nil {
 			logger.Error("get paper after PDF removal", "paperUUID", paperUUID, "error", err.Error())
@@ -780,7 +797,7 @@ func handlePaperDeletePDF(
 			return
 		}
 
-		if err := renderPaperPDFSection(w, tmpl, http.StatusOK, data); err != nil {
+		if err := renderPaperPDFSection(w, tmpl, "stacks/partials/paper-pdf-upload-result", data); err != nil {
 			logger.Error("render PDF section after removal", "paperUUID", paperUUID, "error", err.Error())
 		}
 	})

@@ -1,6 +1,17 @@
 <div align="center">
-    <img src="https://paperstacks.io/img/logo-300.png" alt="PaperStacks Logo" height="150"/>
-    <img src="https://paperstacks.io/img/text.png" alt="PaperStacks Logo" width="600"/>
+    <!--
+    Command used to create the logo:
+    magick -size 600x200 xc:none \
+    -fill white \
+    -draw 'roundrectangle 0,0 599,199 25,25' \
+    -fill '#333333' \
+    -font './HelveticaNeue-Thin.ttf' -kerning 12 \
+    -pointsize 63 \
+    -gravity center \
+    -annotate 0 'paperstacks.io' \
+    paperstacks.png
+    -->
+    <img src="logo.png" alt="paperstacks Logo" />
 </div>
 
 ## Find, stack, sort, and share papers for your research
@@ -18,6 +29,7 @@ Visit our [landing page](https://paperstacks.io/) for more information.
 - `docs/`: Contains more technical information and documentation about the project.
 - `backend/`: Contains the backend code, including API endpoints and the HTMX frontend (Server Side Rendering).
 - `db/`: Contains all database (PostgreSQL) related scripts.
+- `deploy/`: Contains Docker compose files for deployment.
 
 ## Prerequisites
 

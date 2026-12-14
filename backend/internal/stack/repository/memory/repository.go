@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -90,17 +91,11 @@ func (r *Repository) GetByUUID(ctx context.Context, uuid string) (domain.Stack, 
 
 	for _, item := range r.data {
 		if item.UUID == uuid {
-			if r.paperGetter != nil {
-				item.Papers = slices.Clone(item.Papers)
-				for i, paper := range item.Papers {
-					current, err := r.paperGetter.GetByUUID(ctx, paper.UUID)
-					if err != nil {
-						return domain.Stack{}, err
-					}
-					item.Papers[i] = current
-				}
+			stacks := []domain.Stack{item}
+			if err := r.loadPapers(ctx, stacks); err != nil {
+				return domain.Stack{}, err
 			}
-			return item, nil
+			return stacks[0], nil
 		}
 	}
 
@@ -119,6 +114,9 @@ func (r *Repository) List(ctx context.Context, userExternalID string) ([]domain.
 		}
 	}
 
+	if err := r.loadPapers(ctx, stacks); err != nil {
+		return nil, err
+	}
 	return stacks, nil
 }
 
@@ -134,7 +132,31 @@ func (r *Repository) ListPublic(ctx context.Context, userExternalID string) ([]d
 		}
 	}
 
+	if err := r.loadPapers(ctx, stacks); err != nil {
+		return nil, err
+	}
 	return stacks, nil
+}
+
+func (r *Repository) loadPapers(ctx context.Context, stacks []domain.Stack) error {
+	if r.paperGetter == nil {
+		return nil
+	}
+	for i := range stacks {
+		papers := slices.Clone(stacks[i].Papers)[:0]
+		for _, paper := range stacks[i].Papers {
+			current, err := r.paperGetter.GetByUUID(ctx, paper.UUID)
+			if errors.Is(err, paperDomain.ErrPaperNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			papers = append(papers, current)
+		}
+		stacks[i].Papers = papers
+	}
+	return nil
 }
 
 func (r *Repository) CountPublic(ctx context.Context) (int, error) {
@@ -203,7 +225,7 @@ func (r *Repository) RemovePaper(ctx context.Context, stackUUID string, paperUUI
 	return domain.ErrStackNotFound
 }
 
-func (r *Repository) SearchPublic(_ context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {
+func (r *Repository) SearchPublic(ctx context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -234,6 +256,9 @@ func (r *Repository) SearchPublic(_ context.Context, opts domain.SearchOptions) 
 	items := make([]domain.Stack, 0, end-start)
 	items = append(items, result[start:end]...)
 
+	if err := r.loadPapers(ctx, items); err != nil {
+		return domain.SearchResult{}, err
+	}
 	return domain.SearchResult{
 		Items:    items,
 		Total:    total,
@@ -273,6 +298,9 @@ func (r *Repository) SearchByOwner(ctx context.Context, userExternalID string, o
 
 	items := make([]domain.Stack, 0, end-start)
 	items = append(items, result[start:end]...)
+	if err := r.loadPapers(ctx, items); err != nil {
+		return domain.SearchResult{}, err
+	}
 	return domain.SearchResult{
 		Items:    items,
 		Total:    total,

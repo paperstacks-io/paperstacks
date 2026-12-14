@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 )
@@ -67,6 +68,8 @@ func (r *Repository) Save(_ context.Context, paper domain.Paper) (domain.Paper, 
 		}
 	}
 
+	paper.CreatedAt = time.Now().UTC()
+	paper.UpdatedAt = paper.CreatedAt
 	r.data = append(r.data, paper)
 	return paper, nil
 }
@@ -77,7 +80,18 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 
 	for i, item := range r.data {
 		if item.UUID == uuid {
-			paper.PDFStorageKey = item.PDFStorageKey
+			if item.DOI != paper.DOI {
+				for _, other := range r.data {
+					if other.UUID != uuid && other.DOI == paper.DOI {
+						return domain.ErrPaperAlreadyExists
+					}
+				}
+			}
+			paper.StorageKeyPDF = item.StorageKeyPDF
+			paper.StorageKeyAnnotatedPDF = item.StorageKeyAnnotatedPDF
+			paper.StorageKeyFulltextTEI = item.StorageKeyFulltextTEI
+			paper.CreatedAt = item.CreatedAt
+			paper.UpdatedAt = time.Now().UTC()
 			r.data[i] = paper
 			return nil
 		}
@@ -92,7 +106,38 @@ func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string
 
 	for i, item := range r.data {
 		if item.UUID == uuid {
-			r.data[i].PDFStorageKey = storageKey
+			r.data[i].StorageKeyPDF = storageKey
+			r.data[i].UpdatedAt = time.Now().UTC()
+			return nil
+		}
+	}
+
+	return domain.ErrPaperNotFound
+}
+
+func (r *Repository) AttachAnnotatedPDF(_ context.Context, uuid string, storageKey string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for i, item := range r.data {
+		if item.UUID == uuid {
+			r.data[i].StorageKeyAnnotatedPDF = storageKey
+			r.data[i].UpdatedAt = time.Now().UTC()
+			return nil
+		}
+	}
+
+	return domain.ErrPaperNotFound
+}
+
+func (r *Repository) AttachFulltextTEI(_ context.Context, uuid string, storageKey string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for i, item := range r.data {
+		if item.UUID == uuid {
+			r.data[i].StorageKeyFulltextTEI = storageKey
+			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
 		}
 	}
@@ -102,6 +147,14 @@ func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string
 
 func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
 	return r.AttachPDF(ctx, uuid, "")
+}
+
+func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
+	return r.AttachAnnotatedPDF(ctx, uuid, "")
+}
+
+func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
+	return r.AttachFulltextTEI(ctx, uuid, "")
 }
 
 func (r *Repository) Delete(_ context.Context, uuid string) error {

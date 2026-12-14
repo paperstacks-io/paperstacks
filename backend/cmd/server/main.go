@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ import (
 	paperHttp "github.com/paperstacks.io/paperstacks/internal/paper/http"
 	paperMem "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	paperPostgres "github.com/paperstacks.io/paperstacks/internal/paper/repository/postgres"
-	"github.com/paperstacks.io/paperstacks/internal/server"
+	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
 	stackApp "github.com/paperstacks.io/paperstacks/internal/stack/application"
 	stackHttp "github.com/paperstacks.io/paperstacks/internal/stack/http"
 	stackMem "github.com/paperstacks.io/paperstacks/internal/stack/repository/memory"
@@ -59,15 +60,25 @@ func run(
 		objectStore = s3Store
 	}
 
+	var teiExtractor pdfextractor.Extractor
+	if cfg.FeaturePDFExtractorEnabled && cfg.GrobidURL != "" {
+		extractor := pdfextractor.NewGrobidClient(cfg.GrobidURL, nil)
+		err := extractor.Check(ctx)
+		if err != nil {
+			logger.Info("PDF extractor is currently unreachable", "URL", cfg.GrobidURL, "error", err)
+		}
+		teiExtractor = extractor
+	}
+
 	hasDB := cfg.DatabaseURL != ""
 
 	var paperService *paperApp.PaperService
 	var userService *userApp.UserService
 	var stackService *stackApp.StackService
 	if hasDB {
-		dbConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+		dbConfig, err := cfg.DatabasePoolConfig()
 		if err != nil {
-			return fmt.Errorf("parse database configuration: %w", err)
+			return err
 		}
 		dbConfig.MaxConns = 10
 		dbConfig.MinIdleConns = 2
@@ -80,30 +91,32 @@ func run(
 			return fmt.Errorf("ping database: %w", err)
 		}
 
-		paperService = paperApp.NewPaperService(paperPostgres.NewRepository(db), objectStore)
+		paperService = paperApp.NewPaperServiceWithExtras(paperPostgres.NewRepository(db), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userPostgres.NewRepository(db))
 		stackService = stackApp.NewStackService(stackPostgres.NewRepository(db), paperService)
 	} else {
-		paperService = paperApp.NewPaperService(paperMem.NewRepository(), objectStore)
+		paperService = paperApp.NewPaperServiceWithExtras(paperMem.NewRepository(), objectStore, teiExtractor)
 		userService = userApp.NewUserService(userMem.NewRepository())
 		stackService = stackApp.NewStackService(stackMem.NewRepository(paperService), paperService)
 	}
 
-	doiService := doiApp.NewDOIService(nil)
 	userProvisioner := userApp.NewUserProvisioner(userService, stackService)
 	sessionService := commonauth.NewHankoSessionService(cfg.HankoAPIURL, userProvisioner, http.DefaultClient)
 
 	rootMux := http.NewServeMux()
-	apiMux := http.NewServeMux()
-	webMux := http.NewServeMux()
-	server.AddRoute(rootMux, ctx, logger, sessionService)
-	paperHttp.AddPaperRoute(apiMux, logger, paperService, sessionService)
-	doiHttp.AddDOIRoute(apiMux, logger, doiService, sessionService)
-	userHttp.AddUserRoute(apiMux, logger, userService, stackService, sessionService)
-	stackHttp.AddStackRoute(apiMux, logger, stackService, sessionService)
-	web.AddRoute(webMux, cfg, logger, paperService, stackService, userService, sessionService)
-	rootMux.Handle("/api/", http.StripPrefix("/api", apiMux))
-	rootMux.Handle("/app/", http.StripPrefix("/app", webMux))
+	if err := web.AddRoute(rootMux, cfg, logger, paperService, stackService, userService, sessionService); err != nil {
+		return err
+	}
+
+	if cfg.FeatureAPIEnabled {
+		doiService := doiApp.NewDOIService(nil)
+		apiMux := http.NewServeMux()
+		paperHttp.AddPaperRoute(apiMux, logger, paperService, sessionService)
+		doiHttp.AddDOIRoute(apiMux, logger, doiService, sessionService)
+		userHttp.AddUserRoute(apiMux, logger, userService, stackService, sessionService)
+		stackHttp.AddStackRoute(apiMux, logger, stackService, sessionService)
+		rootMux.Handle("/api/", http.StripPrefix("/api", apiMux))
+	}
 
 	httpServer := &http.Server{
 		Addr:         net.JoinHostPort(cfg.Host, cfg.Port),
@@ -132,8 +145,12 @@ func run(
 
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "\tStarting server:")
-	fmt.Fprintln(tw, "\tFrontend: \thttp://"+cfg.Host+":"+cfg.Port+"/app/")
-	fmt.Fprintln(tw, "\tAPI: \thttp://"+cfg.Host+":"+cfg.Port+"/api/")
+	fmt.Fprintln(tw, "\tFrontend: \thttp://"+cfg.Host+":"+cfg.Port+"/")
+	if cfg.FeatureAPIEnabled {
+		fmt.Fprintln(tw, "\tAPI: \thttp://"+cfg.Host+":"+cfg.Port+"/api/")
+	} else {
+		fmt.Fprintln(tw, "\tAPI: \tDisabled via feature flag")
+	}
 	fmt.Fprintln(tw)
 	_ = tw.Flush()
 
@@ -161,6 +178,12 @@ const bannerLogo = `
 
 func banner(w io.Writer, cfg config.Config) {
 	notConfigured := "Not configured or invalid configuration"
+
+	hankoStatus := notConfigured
+	if cfg.HankoAPIURL != "" {
+		hankoStatus = "Configured"
+	}
+
 	storageStatus := notConfigured
 	if ok, _ := cfg.ObjectStorage.Validate(); ok {
 		storageStatus = cfg.ObjectStorage.Endpoint
@@ -168,7 +191,12 @@ func banner(w io.Writer, cfg config.Config) {
 
 	dbStatus := notConfigured
 	if cfg.DatabaseURL != "" {
-		dbStatus = cfg.DatabaseURL
+		dbStatus = "Configured"
+	}
+
+	grobidStatus := cmp.Or(cfg.GrobidURL, notConfigured)
+	if !cfg.FeaturePDFExtractorEnabled {
+		grobidStatus += " (disabled via feature flag)"
 	}
 
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -178,9 +206,10 @@ func banner(w io.Writer, cfg config.Config) {
 	fmt.Fprintln(tw, "  Version:\t"+build.Version)
 	fmt.Fprintln(tw, "  Git hash:\t"+build.GitHash)
 	fmt.Fprintln(tw)
-	fmt.Fprintln(tw, "  Hanko API URL:\t"+cfg.HankoAPIURL)
+	fmt.Fprintln(tw, "  Hanko API URL:\t"+hankoStatus)
 	fmt.Fprintln(tw, "  Object Storage URL:\t"+storageStatus)
-	fmt.Fprintln(tw, "  Database URL:\t"+dbStatus)
+	fmt.Fprintln(tw, "  Database:\t"+dbStatus)
+	fmt.Fprintln(tw, "  GROBID:\t"+grobidStatus)
 	fmt.Fprintln(tw)
 
 	_ = tw.Flush()

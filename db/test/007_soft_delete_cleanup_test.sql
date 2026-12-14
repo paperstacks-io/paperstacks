@@ -43,13 +43,15 @@ $$;
 INSERT INTO public.app_user (external_id, email)
 VALUES ('cleanup-test-user', 'cleanup-test@example.invalid');
 
-INSERT INTO public.paper (uuid, doi, title, pdf_storage_key, deleted_at)
+INSERT INTO public.paper (uuid, doi, title, storage_key_pdf, storage_key_annotated_pdf, storage_key_fulltext_tei, deleted_at)
 VALUES
 (
     '33333333-3333-3333-3333-333333333333',
     '10.0000/cleanup-expired',
     'Expired cleanup test paper',
     'pdf/33333333-3333-3333-3333-333333333333.pdf',
+    NULL,
+    NULL,
     now() - interval '31 days'
 ),
 (
@@ -57,6 +59,8 @@ VALUES
     '10.0000/cleanup-recent',
     'Recent cleanup test paper',
     'pdf/44444444-4444-4444-4444-444444444444.pdf',
+    'pdf/44444444-4444-4444-4444-444444444444-annotated.pdf',
+    'tei/44444444-4444-4444-4444-444444444444.xml',
     now() - interval '29 days'
 );
 
@@ -156,7 +160,9 @@ BEGIN
         SELECT 1 FROM public.paper
         WHERE uuid = '44444444-4444-4444-4444-444444444444'
           AND deleted_at IS NOT NULL
-          AND pdf_storage_key = 'pdf/44444444-4444-4444-4444-444444444444.pdf'
+          AND storage_key_pdf = 'pdf/44444444-4444-4444-4444-444444444444.pdf'
+          AND storage_key_annotated_pdf = 'pdf/44444444-4444-4444-4444-444444444444-annotated.pdf'
+          AND storage_key_fulltext_tei = 'tei/44444444-4444-4444-4444-444444444444.xml'
     ) THEN
         RAISE EXCEPTION 'Test failed: recent soft-deleted paper was removed too early';
     END IF;

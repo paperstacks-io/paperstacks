@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"time"
+	_ "time/tzdata" // Support TZ on runtime images without system timezone data.
 
 	"github.com/paperstacks.io/paperstacks/internal/common/config"
 	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
@@ -21,6 +23,12 @@ import (
 
 //go:embed assets/* all:templates
 var content embed.FS
+
+var webTemplateFuncs = template.FuncMap{
+	"localTime": func(t time.Time) string {
+		return t.Local().Format("2006-01-02 15:04")
+	},
+}
 
 func AddRoute(
 	mux *http.ServeMux,
@@ -36,7 +44,7 @@ func AddRoute(
 		return err
 	}
 
-	tmpl := template.Must(template.ParseFS(content, templateFiles...))
+	tmpl := template.Must(template.New("").Funcs(webTemplateFuncs).ParseFS(content, templateFiles...))
 
 	assets, err := fs.Sub(content, "assets")
 	if err != nil {
@@ -66,7 +74,12 @@ func AddRoute(
 	mux.Handle(http.MethodGet+" /papers", defaultMiddle(handlePage(papersTmpl, cfg.HankoAPIURL)))
 	mux.Handle(http.MethodPost+" /papers/search", defaultMiddle(handlePapersSearch(logger, tmpl, paperService)))
 	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf", authenticated(handlePaperDownloadPDF(logger, paperService)))
-	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService)))
+	mux.Handle(http.MethodPut+" /papers/{paperUUID}/pdf/annotated", authenticated(handlePaperUploadAnnotatedPDF(logger, paperService)))
+	paperPDFTmpl := pageTemplate("papers/pdf")
+	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf/viewer", authenticated(handlePaperPDFViewer(paperPDFTmpl, cfg.HankoAPIURL)))
+	paperPDFExtractedTmpl := pageTemplate("papers/pdf/extracted")
+	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf/extracted/viewer", authenticated(handlePaperPDFExtractedViewer(paperPDFExtractedTmpl, cfg.HankoAPIURL)))
+	mux.Handle(http.MethodGet+" /papers/{paperUUID}/pdf/extracted/viewer/content", authenticated(handlePaperPDFExtractedContent(tmpl, paperService)))
 
 	stacksMyTmpl := pageTemplate("stacks/page")
 	mux.Handle(http.MethodGet+" /stacks", authenticated(handleStacksPage(logger, stacksMyTmpl, cfg.HankoAPIURL, stackService)))
@@ -80,9 +93,14 @@ func AddRoute(
 	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/bibliography/biblatex", authenticated(handleStackBibLaTeXExport(logger, stackService)))
 	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}", authenticated(handleStackDelete(logger, tmpl, stackService)))
 	mux.Handle(http.MethodPatch+" /stacks/{stackUUID}", authenticated(handleStackVisibilityUpdate(logger, tmpl, stackService)))
-	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperInfo(logger, tmpl, paperService)))
-	mux.Handle(http.MethodPut+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperUploadPDF(logger, tmpl, paperService, stackService)))
+	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-info", cfg.FeaturePDFExtractorEnabled)))
 	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}", authenticated(handleStackPaperRemove(logger, tmpl, stackService)))
+	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata", cfg.FeaturePDFExtractorEnabled)))
+	mux.Handle(http.MethodGet+" /stacks/{stackUUID}/papers/{paperUUID}/metadata/edit", authenticated(handleStackPaperPartial(logger, tmpl, paperService, "stacks/partials/paper-metadata-edit", cfg.FeaturePDFExtractorEnabled)))
+	mux.Handle(http.MethodPatch+" /stacks/{stackUUID}/papers/{paperUUID}/metadata", defaultMiddle(handleStackPaperMetadataSubmit(logger, tmpl, paperService, stackService)))
+	mux.Handle(http.MethodPut+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperUploadPDF(logger, tmpl, paperService, stackService, cfg.FeaturePDFExtractorEnabled)))
+	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService, false, cfg.FeaturePDFExtractorEnabled)))
+	mux.Handle(http.MethodDelete+" /stacks/{stackUUID}/papers/{paperUUID}/pdf/annotated", authenticated(handlePaperDeletePDF(logger, tmpl, paperService, stackService, true, cfg.FeaturePDFExtractorEnabled)))
 	mux.Handle(http.MethodGet+" /stacks/stats", authenticated(handleStacksStatsByOwner(logger, tmpl, stackService)))
 	mux.Handle(http.MethodPost+" /stacks", authenticated(handleStackCreate(logger, tmpl, userService, stackService)))
 
