@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
@@ -670,4 +671,15 @@ func (infiniteZeroReader) Read(p []byte) (int, error) {
 		p[i] = 0
 	}
 	return len(p), nil
+}
+
+func (m mockObjectStorage) DeletePrefix(ctx context.Context, prefix string) error {
+	for key := range m.objects {
+		if strings.HasPrefix(key, prefix) {
+			if err := m.Delete(ctx, key); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

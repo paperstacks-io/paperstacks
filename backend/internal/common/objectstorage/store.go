@@ -11,6 +11,8 @@ type Store interface {
 	Put(ctx context.Context, input PutObjectInput) (ObjectInfo, error)
 	Get(ctx context.Context, key string) (*Object, error)
 	Delete(ctx context.Context, key string) error
+	// DeletePrefix removes current objects under a nested prefix such as "papers/abc/".
+	DeletePrefix(ctx context.Context, prefix string) error
 	Exists(ctx context.Context, key string) (bool, error)
 }
 
