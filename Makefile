@@ -30,42 +30,32 @@ COMPOSE_CMD := $(shell \
 )
 
 BACKUP_DIR ?= ./backups
+BACKUP_HOST ?= db
+COMPOSE_ARGS ?= -f ./deploy/compose.yaml
+
 .PHONY: db-backup-full db-backup-incremental
 db-backup-full: ## Create a versioned full PostgreSQL backup in a host directory
 db-backup-incremental: ## Back up changes since the latest successful backup
 
 db-backup-full db-backup-incremental:
 	BACKUP_MODE=$(patsubst db-backup-%,%,$@); \
-	$(COMPOSE_CMD) -f ./deploy/compose.yaml run --rm --no-deps -T --entrypoint /bin/sh \
-		-v "$(abspath $(BACKUP_DIR)):/backups" \
-		-v "./db/backup.sh:/backup.sh:ro" \
-		db /backup.sh $$BACKUP_MODE
-
-.PHONY: help
-.PHONY: db-backup-full db-backup-incremental
-BACKUP_VOLUME ?= paperstacks_db_backups
-BACKUP_HOST ?= db
-db-backup-full: ## Create a versioned full PostgreSQL backup in a Docker volume
-db-backup-incremental: ## Back up changes since the latest successful backup
-
-db-backup-full db-backup-incremental:
-	docker compose run --rm --no-deps -T --entrypoint /bin/sh \
+	$(COMPOSE_CMD) $(COMPOSE_ARGS) run --rm --no-deps -T --entrypoint /bin/sh \
 		-e "PGHOST=$(BACKUP_HOST)" \
-		-v "$(BACKUP_VOLUME):/backups" \
-		-v "./db/backup.sh:/db/backup.sh:ro" \
-		db /db/backup.sh $(patsubst db-backup-%,%,$@)
+		-v "$(abspath $(BACKUP_DIR)):/backups" \
+		-v "$(CURDIR)/db/backup.sh:/backup.sh:ro" \
+		db /backup.sh $$BACKUP_MODE
 
 .PHONY: db-restore
 RESTORE_VOLUME ?= paperstacks_db_restore
 
 db-restore: ## Prepare a full or incremental backup in an empty restore volume
-	docker compose run --rm --no-deps -T --entrypoint /bin/sh \
+	$(COMPOSE_CMD) $(COMPOSE_ARGS) run --rm --no-deps -T --entrypoint /bin/sh \
 		-e "RESTORE_BACKUPS=$(BACKUP)" \
-		-v "$(BACKUP_VOLUME):/backups:ro" \
+		-v "$(abspath $(BACKUP_DIR)):/backups:ro" \
 		-v "$(RESTORE_VOLUME):/restore" \
-		-v "./db/restore.sh:/db/restore.sh:ro" \
-		db /db/restore.sh
+		-v "$(CURDIR)/db/restore.sh:/restore.sh:ro" \
+		db /restore.sh
 
+.PHONY: help
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
-

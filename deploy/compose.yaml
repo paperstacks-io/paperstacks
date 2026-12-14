@@ -11,7 +11,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 80
-      DATABASE_URL: "postgres://app_rw@db:5432/paperstacks?sslmode=disable"
+      DATABASE_URL: "${DATABASE_URL:-postgres://app_rw@db:5432/paperstacks?sslmode=disable}"
       DATABASE_PASSWORD_FILE: /run/secrets/db_app_rw_password
     secrets:
       - db_app_rw_password
@@ -75,6 +75,45 @@ services:
       - db_app_ro_password
       - db_backup_password
 
+  db-restored:
+    profiles: [restore]
+    image: postgres:19.0-alpine
+    restart: unless-stopped
+    shm_size: 128mb
+    networks:
+      - paperstacks
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        if [ ! -f "$$PGDATA/PG_VERSION" ]; then
+          echo "Prepare this volume with make db-restore before starting PostgreSQL" >&2
+          exit 1
+        fi
+        exec /bin/sh /db/install-pg-cron.sh "$$@"
+      - restore
+    environment:
+      PGDATA: /restore/data
+      PG_CRON_VERSION: "1.6.8"
+    volumes:
+      - restore_data:/restore
+      - ../db/install-pg-cron.sh:/db/install-pg-cron.sh:ro
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_cron
+      - -c
+      - cron.database_name=paperstacks
+      - -c
+      - cron.timezone=UTC
+      - -c
+      - cron.use_background_workers=on
+      - -c
+      - summarize_wal=on
+      - -c
+      - cron.launch_active_jobs=off
+
   grobid:
     image: docker.io/grobid/grobid:0.9.1-crf
     init: true
@@ -96,6 +135,9 @@ secrets:
 
 volumes:
   postgres_data:
+  restore_data:
+    external: true
+    name: ${RESTORE_VOLUME:-paperstacks_db_restore}
 
 networks:
   traefik:

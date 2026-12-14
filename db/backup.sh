@@ -27,7 +27,7 @@ fi
 # Perform the backup
 mkdir /tmp/backup
 
-pg_basebackup --host=db --username=paperstacks_backup --no-password \
+pg_basebackup --host="${PGHOST:-db}" --username=paperstacks_backup --no-password \
   --pgdata=/tmp/backup --format=tar --compress=gzip \
   ${incremental_arg:+"$incremental_arg"} \
   --wal-method=stream --checkpoint=fast --progress

@@ -2,7 +2,8 @@
 
 Run the commands below from the repository root.
 For a new installation, create credentials with `make secrets` and
-start the database with `docker compose up -d db` before taking a backup.
+start the database with `docker compose -f deploy/compose.yaml up -d db`
+before taking a backup.
 
 ## Run a backup
 
@@ -16,6 +17,7 @@ make db-backup-incremental
 | `db-backup-full` | Create a complete backup that can be restored independently. |
 | `db-backup-incremental` | Back up changes since the latest successful backup in the selected directory. Requires an existing backup. |
 | `BACKUP_DIR=/absolute/path` | Choose the host directory where backups are saved. Defaults to `./backups`; relative paths are resolved from the directory where Make runs. |
+| `BACKUP_HOST=db-restored` | Select the recovered database after switching. Defaults to `db`. |
 
 For example:
 
@@ -87,10 +89,7 @@ remove `.backup-lock` from the selected host backup directory.
 
 ## Restore a backup
 
-These instructions target Linux, PostgreSQL 18, and the project's default
-configuration without additional tablespaces. Install the PostgreSQL 18 tools
-`pg_verifybackup`, `pg_waldump`, and `pg_combinebackup` on the host. The restored
-server must use PostgreSQL 18 with the required extensions, including `pg_cron`;
-the project's database service supplies those extensions.
-
-Detailed information about the restore process will be provided later.
+See [Database recovery](database-restore.md) for restoring full backups and
+incremental chains, checking the recovered database and switching the app.
+The deployment uses PostgreSQL 19. Restore with the same PostgreSQL major
+version that created the physical backup.
