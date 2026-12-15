@@ -26,7 +26,7 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 }
 
 func (r *Repository) GetByUUID(ctx context.Context, uuid string) (domain.Paper, error) {
-	paper, err := scanPaper(r.db.QueryRow(ctx, `SELECT `+paperColumns+` FROM public.paper WHERE uuid = $1 AND deleted_at IS NULL`, uuid))
+	paper, err := scanPaper(r.db.QueryRow(ctx, selectPapers+` WHERE uuid = $1 AND deleted_at IS NULL`, uuid))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Paper{}, domain.ErrPaperNotFound
 	}
@@ -47,7 +47,7 @@ func (r *Repository) GetByUUIDs(ctx context.Context, uuids []string) ([]domain.P
 	if len(uuids) == 0 {
 		return []domain.Paper{}, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT `+paperColumns+` FROM public.paper WHERE uuid = ANY($1::uuid[]) AND deleted_at IS NULL`, uuids)
+	rows, err := r.db.Query(ctx, selectPapers+` WHERE uuid = ANY($1::uuid[]) AND deleted_at IS NULL`, uuids)
 	if err != nil {
 		return nil, fmt.Errorf("get papers by UUIDs: %w", err)
 	}
@@ -63,7 +63,7 @@ func (r *Repository) GetByUUIDs(ctx context.Context, uuids []string) ([]domain.P
 }
 
 func (r *Repository) GetByDOI(ctx context.Context, doi string) (domain.Paper, error) {
-	paper, err := scanPaper(r.db.QueryRow(ctx, `SELECT `+paperColumns+` FROM public.paper WHERE doi = $1 AND deleted_at IS NULL`, doi))
+	paper, err := scanPaper(r.db.QueryRow(ctx, selectPapers+` WHERE doi = $1 AND deleted_at IS NULL`, doi))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Paper{}, domain.ErrPaperNotFound
 	}
@@ -80,7 +80,7 @@ func (r *Repository) GetByDOI(ctx context.Context, doi string) (domain.Paper, er
 }
 
 func (r *Repository) List(ctx context.Context) ([]domain.Paper, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+paperColumns+` FROM public.paper WHERE deleted_at IS NULL ORDER BY uuid ASC`)
+	rows, err := r.db.Query(ctx, selectPapers+` WHERE deleted_at IS NULL ORDER BY uuid ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list papers: %w", err)
 	}
@@ -145,7 +145,7 @@ func (r *Repository) Search(ctx context.Context, opts domain.SearchOptions) (dom
 		}
 	}
 
-	rows, err := r.db.Query(ctx, `SELECT `+paperColumns+` FROM public.paper WHERE `+match+` ORDER BY `+orderBy+` LIMIT $2 OFFSET $3`, query, pageSize, offset)
+	rows, err := r.db.Query(ctx, selectPapers+` WHERE `+match+` ORDER BY `+orderBy+` LIMIT $2 OFFSET $3`, query, pageSize, offset)
 	if err != nil {
 		return domain.SearchResult{}, fmt.Errorf("search papers: %w", err)
 	}
@@ -169,6 +169,9 @@ func (r *Repository) Search(ctx context.Context, opts domain.SearchOptions) (dom
 }
 
 func (r *Repository) Save(ctx context.Context, paper domain.Paper) (domain.Paper, error) {
+	if strings.TrimSpace(paper.Owner.ExternalID) == "" {
+		return domain.Paper{}, domain.ErrInvalidPaper
+	}
 	paper = paper.Normalize()
 	paper.StorageKeyPDF = ""
 

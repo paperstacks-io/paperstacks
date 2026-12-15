@@ -22,7 +22,7 @@ type Repository interface {
 
 	// commands
 	Save(ctx context.Context, paper Paper) (Paper, error)
-	// Update preserves storage keys. Use the attachment methods to change them.
+	// Update preserves ownership and storage keys. Use the attachment methods to change them.
 	Update(ctx context.Context, uuid string, paper Paper) error
 	AttachPDF(ctx context.Context, uuid string, storageKey string) error
 	AttachAnnotatedPDF(ctx context.Context, uuid string, storageKey string) error

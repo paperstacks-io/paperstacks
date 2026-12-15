@@ -39,7 +39,8 @@ func (f fakePaperGetter) GetByDOI(_ context.Context, doi string) (paperDomain.Pa
 	return paperDomain.Paper{}, paperDomain.ErrPaperNotFound
 }
 
-func (f fakePaperGetter) Create(_ context.Context, paper paperDomain.Paper) (paperDomain.Paper, error) {
+func (f fakePaperGetter) Create(_ context.Context, paper paperDomain.Paper, owner userDomain.User) (paperDomain.Paper, error) {
+	paper.Owner = owner
 	paper.UUID = createdPaperUUID
 	f.papers[paper.UUID] = paper
 	return paper, nil
@@ -49,6 +50,7 @@ func newTestStackService() *StackService {
 	return NewStackService(memory.NewRepository(nil), fakePaperGetter{
 		papers: map[string]paperDomain.Paper{
 			existingPaperUUID: {
+				Owner: userDomain.User{ExternalID: "other"},
 				UUID:  existingPaperUUID,
 				DOI:   existingPaperDOI,
 				Title: "Existing Paper",
@@ -366,10 +368,10 @@ func TestServiceImportUsesExistingAndCreatesMissingPapers(t *testing.T) {
 	if len(result.AlreadyInStack) != 1 || result.AlreadyInStack[0].UUID != createdPaperUUID {
 		t.Errorf("AlreadyInStack = %v, want created paper", result.AlreadyInStack)
 	}
-	if len(result.ExistingPaperAdded) != 1 || result.ExistingPaperAdded[0].UUID != existingPaperUUID {
+	if len(result.ExistingPaperAdded) != 1 || result.ExistingPaperAdded[0].UUID != existingPaperUUID || result.ExistingPaperAdded[0].Owner.ExternalID != "other" {
 		t.Errorf("ExistingPaperAdded = %v, want existing paper", result.ExistingPaperAdded)
 	}
-	if len(result.CreatedPaperAndAdded) != 1 || result.CreatedPaperAndAdded[0].UUID != createdPaperUUID {
+	if len(result.CreatedPaperAndAdded) != 1 || result.CreatedPaperAndAdded[0].UUID != createdPaperUUID || result.CreatedPaperAndAdded[0].Owner != stack.Owner {
 		t.Errorf("CreatedPaperAndAdded = %v, want created paper", result.CreatedPaperAndAdded)
 	}
 

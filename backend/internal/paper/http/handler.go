@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/server"
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	"github.com/paperstacks.io/paperstacks/internal/paper/application"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func handleSearchPapers(logger *slog.Logger, service *application.PaperService) http.Handler {
@@ -150,6 +152,11 @@ func handleDeletePaper(logger *slog.Logger, service *application.PaperService) h
 func handleSavePaper(logger *slog.Logger, service *application.PaperService) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
+			session, ok := commonauth.SessionFromContext(r.Context())
+			if !ok || session == nil || !session.IsValid || strings.TrimSpace(session.UserID) == "" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
 			req, err := server.Decode[PaperRequest](r)
 			if err != nil {
 				http.Error(w, "invalid req body", http.StatusBadRequest)
@@ -157,7 +164,7 @@ func handleSavePaper(logger *slog.Logger, service *application.PaperService) htt
 			}
 
 			p := req.toDomain()
-			created, err := service.Create(r.Context(), p)
+			created, err := service.Create(r.Context(), p, userDomain.NewUser(session.UserID, session.Email))
 			if err != nil {
 				if errors.Is(err, domain.ErrPaperAlreadyExists) {
 					logger.Error("create paper", "doi", p.DOI, "error", err)

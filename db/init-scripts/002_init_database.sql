@@ -68,8 +68,14 @@ CREATE TABLE public.app_user (
 COMMENT ON TABLE public.app_user IS
 E'Represents a user identified by the external authentication provider';
 
+-- Automated Crossref imports have no authenticated end user.
+INSERT INTO public.app_user (external_id, email)
+VALUES ('system:crossref', 'crossref@paperstacks.invalid');
+
 CREATE TABLE public.paper (
 	uuid uuid NOT NULL,
+	owner_external_id text NOT NULL CONSTRAINT paper_owner_fk
+		REFERENCES public.app_user (external_id) ON DELETE RESTRICT ON UPDATE CASCADE,
 	doi text,
 	title text,
 	title_short text,
@@ -94,6 +100,8 @@ CREATE TABLE public.paper (
 	CONSTRAINT paper_publication_month_year_ck CHECK (publication_month IS NULL OR publication_year IS NOT NULL),
 	CONSTRAINT paper_publication_day_month_ck CHECK (publication_day IS NULL OR publication_month IS NOT NULL)
 );
+
+CREATE INDEX paper_owner_idx ON public.paper (owner_external_id);
 
 COMMENT ON TABLE public.paper IS E'Represents a paper with optional associated files';
 

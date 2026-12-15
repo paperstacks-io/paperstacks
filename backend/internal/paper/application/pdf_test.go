@@ -12,6 +12,7 @@ import (
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	paperMemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 type storedPDF struct {
@@ -107,7 +108,7 @@ func TestUploadPDFCleansUpDerivatives(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
 			repo := paperMemory.NewRepository()
-			paper := domain.Paper{UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "papers/" + paperUUID + "/upload.pdf"}
+			paper := domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "papers/" + paperUUID + "/upload.pdf"}
 			objects := map[string]storedPDF{paper.StorageKeyPDF: {body: []byte("old PDF")}}
 			if tt.annotation {
 				paper.StorageKeyAnnotatedPDF = annotationKey
@@ -188,6 +189,7 @@ func TestUploadPDFSuccess(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := paperRepo.Save(ctx, domain.Paper{
+		Owner: userDomain.User{ExternalID: "owner"},
 		UUID:  paperUUID,
 		DOI:   "10.1000/test-paper",
 		Title: "Test Paper",
@@ -259,7 +261,7 @@ func TestAnnotatedPDFAttachment(t *testing.T) {
 			const uuid = "annotated-paper"
 			const originalKey = "papers/" + uuid + "/upload.pdf"
 			const annotatedKey = "papers/" + uuid + "/annotated.pdf"
-			if _, err := repo.Save(ctx, domain.Paper{UUID: uuid}); err != nil {
+			if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid}); err != nil {
 				t.Fatal(err)
 			}
 			wantOriginal := ""
@@ -314,7 +316,8 @@ func TestDeleteAnnotatedPDFPreservesOriginal(t *testing.T) {
 	const annotatedKey = "annotated.pdf"
 	repo := paperMemory.NewRepository()
 	if _, err := repo.Save(ctx, domain.Paper{
-		UUID: uuid, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
+		Owner: userDomain.User{ExternalID: "owner"},
+		UUID:  uuid, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +343,7 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := paperMemory.NewRepository()
 	const uuid = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
-	saved, err := repo.Save(ctx, domain.Paper{UUID: uuid, DOI: "10.1000/test", Title: "Original"})
+	saved, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid, DOI: "10.1000/test", Title: "Original"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,6 +362,7 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	}
 	edited.StorageKeyPDF = key
 	got, err := repo.GetByUUID(ctx, uuid)
+	edited.Owner = saved.Owner
 	edited.CreatedAt = saved.CreatedAt
 	edited.UpdatedAt = got.UpdatedAt
 	if err != nil || !reflect.DeepEqual(got, edited) {
@@ -382,7 +386,7 @@ func TestUploadPDFPaperDeletedDuringUpload(t *testing.T) {
 	ctx := context.Background()
 	repo := paperMemory.NewRepository()
 	const uuid = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
-	if _, err := repo.Save(ctx, domain.Paper{UUID: uuid}); err != nil {
+	if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid}); err != nil {
 		t.Fatal(err)
 	}
 	service := NewPaperService(repo, mockObjectStorage{
@@ -399,7 +403,7 @@ func TestAttachPDF(t *testing.T) {
 	service, repo := setupPDFTestService(t)
 	ctx := context.Background()
 	const uuid = "a4b065f1-1b88-4f50-a7fe-1177f3489fcf"
-	if _, err := repo.Save(ctx, domain.Paper{UUID: uuid}); err != nil {
+	if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.attachPDF(ctx, " "+uuid+" ", " archive/test.pdf "); err != nil {
@@ -447,7 +451,7 @@ func TestDeletePDF(t *testing.T) {
 			ctx := context.Background()
 			const uuid = "test-delete-paper"
 			repo := paperMemory.NewRepository()
-			original := domain.Paper{UUID: uuid, Title: "Keep title", StorageKeyPDF: tc.key}
+			original := domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid, Title: "Keep title", StorageKeyPDF: tc.key}
 			if !tc.missingPaper {
 				var err error
 				original, err = repo.Save(ctx, original)
@@ -497,7 +501,7 @@ func TestUploadPDFInvalidMagicBytes(t *testing.T) {
 
 	ctx := context.Background()
 
-	_, _ = paperRepo.Save(ctx, domain.Paper{UUID: "paper-uuid-xyz"})
+	_, _ = paperRepo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "paper-uuid-xyz"})
 
 	invalidContent := []byte("NOTAPDF-1.4\ncontent")
 	r := bytes.NewReader(invalidContent)
@@ -520,7 +524,7 @@ func TestUploadPDFActualStreamExceedsLimit(t *testing.T) {
 
 	ctx := context.Background()
 
-	_, _ = paperRepo.Save(ctx, domain.Paper{UUID: "paper-uuid-xyz"})
+	_, _ = paperRepo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "paper-uuid-xyz"})
 
 	const sizeExceedingLimit = 11 * 1024 * 1024
 	header := []byte("%PDF-1.4\n")
@@ -570,7 +574,7 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 	ctx := context.Background()
 	paperUUIDs := []string{"a4b065f1-1b88-4f50-a7fe-1177f3489fcf", "a4b065f1-1b88-4f50-a7fe-1177f3489fd0"}
 	for _, paperUUID := range paperUUIDs {
-		if _, err := repo.Save(ctx, domain.Paper{UUID: paperUUID, DOI: "10.1000/same-paper", Title: "Test Paper"}); err != nil {
+		if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, DOI: "10.1000/same-paper", Title: "Test Paper"}); err != nil {
 			t.Fatal(err)
 		}
 		if exists, err := service.PDFExists(ctx, "papers/"+paperUUID+"/upload.pdf"); err != nil || exists {
@@ -647,7 +651,7 @@ func TestPDFExistsUsesStorageKey(t *testing.T) {
 func TestPDFStorageErrors(t *testing.T) {
 	ctx := context.Background()
 	repo := paperMemory.NewRepository()
-	if _, err := repo.Save(ctx, domain.Paper{UUID: "paper-one"}); err != nil {
+	if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "paper-one"}); err != nil {
 		t.Fatal(err)
 	}
 	wantErr := errors.New("storage unavailable")

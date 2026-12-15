@@ -24,7 +24,7 @@ const (
 type PaperGetter interface {
 	GetByUUID(ctx context.Context, uuid string) (paperDomain.Paper, error)
 	GetByDOI(ctx context.Context, doi string) (paperDomain.Paper, error)
-	Create(ctx context.Context, paper paperDomain.Paper) (paperDomain.Paper, error)
+	Create(ctx context.Context, paper paperDomain.Paper, owner userDomain.User) (paperDomain.Paper, error)
 }
 
 type StackService struct {
@@ -187,7 +187,7 @@ func (s *StackService) Import(ctx context.Context, stackUUID string, candidates 
 		paper, err := s.paperGetter.GetByDOI(ctx, candidate.Paper.DOI)
 		created := errors.Is(err, paperDomain.ErrPaperNotFound)
 		if created {
-			paper, err = s.paperGetter.Create(ctx, candidate.Paper)
+			paper, err = s.paperGetter.Create(ctx, candidate.Paper, stack.Owner)
 		}
 		if err != nil {
 			return result, err

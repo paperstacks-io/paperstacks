@@ -16,6 +16,7 @@ import (
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	paperMemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 type regeneratingTEITestStore struct {
@@ -70,7 +71,7 @@ func TestPaperPDFExtractedContentRegeneration(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := paperMemory.NewRepository()
-			paper := paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: "original.pdf", StorageKeyFulltextTEI: "archive/missing.xml"}
+			paper := paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyPDF: "original.pdf", StorageKeyFulltextTEI: "archive/missing.xml"}
 			if tc.noKey {
 				paper.StorageKeyFulltextTEI = ""
 			}

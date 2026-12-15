@@ -29,6 +29,15 @@ export DATABASE_PASSWORD_FILE='../secrets/db_app_rw_password.txt'
 
 If `DATABASE_URL` is unset, the server uses in-memory repositories.
 
+## Paper ownership
+
+Each paper has one required `owner_external_id` referencing `app_user.external_id`.
+Direct creation uses the signed-in user. Stack imports assign new papers to the
+stack owner. The crawler and Crossref sync use the seeded `system:crossref` user.
+DOIs remain globally unique. Reusing an existing paper in another stack or
+updating its metadata preserves its owner. Owner ID changes cascade, and an
+owner cannot be deleted while referenced, including by soft-deleted papers.
+
 ## Paper and stack record metadata
 
 `002_init_database.sql` adds operational metadata directly to `paper` and

@@ -28,11 +28,13 @@ BEGIN
 
     INSERT INTO public.paper (
         uuid,
+        owner_external_id,
         doi,
         title
     )
     VALUES (
         test_paper_uuid,
+        test_user_id,
         '10.9999/' || test_user_id,
         'Soft Delete Test Paper'
     );

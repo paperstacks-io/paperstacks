@@ -9,6 +9,7 @@ import (
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 const (
@@ -51,7 +52,11 @@ func (s *PaperService) GetByDOI(ctx context.Context, doi string) (domain.Paper, 
 	return s.repo.GetByDOI(ctx, strings.TrimSpace(doi))
 }
 
-func (s *PaperService) Create(ctx context.Context, paper domain.Paper) (domain.Paper, error) {
+func (s *PaperService) Create(ctx context.Context, paper domain.Paper, owner userDomain.User) (domain.Paper, error) {
+	if strings.TrimSpace(owner.ExternalID) == "" {
+		return domain.Paper{}, domain.ErrInvalidPaper
+	}
+	paper.Owner = owner
 	paper.UUID = uuid.New().String()
 	paper = paper.Normalize()
 	if err := paper.Validate(); err != nil {

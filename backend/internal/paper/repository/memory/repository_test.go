@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository()
-	paper := domain.Paper{UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
+	paper := domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "test-paper", Title: "Original", Authors: []domain.Author{{NameLast: "Author"}}, Metadata: domain.Metadata{Publisher: "Publisher"}}
 	paper.StorageKeyAnnotatedPDF = "pdf/annotated.pdf"
 	want, err := repo.Save(ctx, paper)
 	if err != nil {
@@ -135,6 +136,7 @@ func TestRepositorySaveReturnsAlreadyExists(t *testing.T) {
 	repo := NewRepository()
 
 	_, err := repo.Save(context.Background(), domain.Paper{
+		Owner: userDomain.User{ExternalID: "owner"},
 		UUID:  "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
 		Title: "duplicate",
 	})
@@ -248,5 +250,26 @@ func TestRepositorySearchNoResultReturnsEmpty(t *testing.T) {
 	}
 	if len(result.Items) != 0 {
 		t.Fatalf("Search() result = %v, want empty slice", len(result.Items))
+	}
+}
+
+func TestPaperOwnership(t *testing.T) {
+	repo := NewRepository()
+	ctx := t.Context()
+	p := domain.Paper{UUID: "owned", Owner: userDomain.User{ExternalID: " "}}
+	if _, err := repo.Save(ctx, p); !errors.Is(err, domain.ErrInvalidPaper) {
+		t.Fatalf("missing owner: %v", err)
+	}
+	p.Owner.ExternalID = "original"
+	if _, err := repo.Save(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	p.Owner.ExternalID = "other"
+	if err := repo.Update(ctx, p.UUID, p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetByUUID(ctx, p.UUID)
+	if err != nil || got.Owner.ExternalID != "original" {
+		t.Fatalf("owner after update = %+v, error = %v", got.Owner, err)
 	}
 }

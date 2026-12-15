@@ -34,13 +34,16 @@ type testApplication struct {
 	client  *http.Client
 }
 
-type noopSessionService struct{}
+type testSessionService struct{}
 
-func (noopSessionService) ResolveSession(context.Context, string) (*commonauth.Session, error) {
+func (testSessionService) ResolveSession(_ context.Context, token string) (*commonauth.Session, error) {
+	if token == "test-token" {
+		return &commonauth.Session{UserID: "paper-owner", Email: "owner@example.test", IsValid: true}, nil
+	}
 	return nil, nil
 }
 
-func (noopSessionService) LogoutSession(context.Context, string) error {
+func (testSessionService) LogoutSession(context.Context, string) error {
 	return nil
 }
 
@@ -54,7 +57,7 @@ func startApplication(t *testing.T) testApplication {
 	userRepo := userMemory.NewRepository()
 	stackService := stackApplication.NewStackService(stackMemory.NewRepository(paperService), paperService)
 	userService := userApplication.NewUserService(userRepo)
-	sessionService := noopSessionService{}
+	sessionService := testSessionService{}
 	if err := web.AddRoute(root, config.Config{}, logger, paperService, stackService, userService, sessionService); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +117,7 @@ func (a testApplication) doPostRequest(t *testing.T, endpoint string, body any) 
 		t.Fatalf("failed to marshal request body: %v", err)
 	}
 
-	headers := map[string]string{"Content-Type": "application/json"}
+	headers := map[string]string{"Content-Type": "application/json", "Authorization": "Bearer test-token"}
 	return a.doRequest(t, http.MethodPost, endpoint, bytes.NewBuffer(jsonBody), headers)
 }
 

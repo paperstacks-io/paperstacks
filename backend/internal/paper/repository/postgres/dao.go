@@ -5,10 +5,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 // paperDAO represents a database row. SQL nullability stays out of the domain.
 type paperDAO struct {
+	Owner                  userDomain.User
 	UUID                   string
 	DOI                    pgtype.Text
 	Title                  pgtype.Text
@@ -30,6 +32,7 @@ type paperDAO struct {
 
 func (d paperDAO) domain() domain.Paper {
 	return domain.Paper{
+		Owner:                      d.Owner,
 		UUID:                       d.UUID,
 		DOI:                        d.DOI.String,
 		Title:                      d.Title.String,

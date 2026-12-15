@@ -59,6 +59,9 @@ func (r *Repository) List(_ context.Context) ([]domain.Paper, error) {
 }
 
 func (r *Repository) Save(_ context.Context, paper domain.Paper) (domain.Paper, error) {
+	if strings.TrimSpace(paper.Owner.ExternalID) == "" {
+		return domain.Paper{}, domain.ErrInvalidPaper
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -90,6 +93,7 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 			paper.StorageKeyPDF = item.StorageKeyPDF
 			paper.StorageKeyAnnotatedPDF = item.StorageKeyAnnotatedPDF
 			paper.StorageKeyFulltextTEI = item.StorageKeyFulltextTEI
+			paper.Owner = item.Owner
 			paper.CreatedAt = item.CreatedAt
 			paper.UpdatedAt = time.Now().UTC()
 			r.data[i] = paper

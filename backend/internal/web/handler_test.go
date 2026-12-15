@@ -92,7 +92,7 @@ func TestPaperPDFExtractedRoutes(t *testing.T) {
 	</TEI>`
 	const contentURL = extractedURL + "/viewer/content"
 	repo := paperMemory.NewRepository()
-	if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyFulltextTEI: storageKey}); err != nil {
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyFulltextTEI: storageKey}); err != nil {
 		t.Fatal(err)
 	}
 	store := &extractedPDFTestStore{xml: tei}
@@ -185,7 +185,7 @@ func TestPaperAnnotatedPDFUploadRoute(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := paperMemory.NewRepository()
-			if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: originalKey}); err != nil {
+			if _, err := repo.Save(t.Context(), paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyPDF: originalKey}); err != nil {
 				t.Fatal(err)
 			}
 			store := &uploadPDFTestStore{}
@@ -271,7 +271,7 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := paperMemory.NewRepository()
-			paper := paperDomain.Paper{UUID: paperUUID, Title: "Test paper"}
+			paper := paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, Title: "Test paper"}
 			if _, err := repo.Save(t.Context(), paper); err != nil {
 				t.Fatal(err)
 			}
@@ -356,7 +356,8 @@ func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
 			ctx := t.Context()
 			repo := paperMemory.NewRepository()
 			paper, err := repo.Save(ctx, paperDomain.Paper{
-				UUID: paperUUID, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
+				Owner: userDomain.User{ExternalID: "owner"},
+				UUID:  paperUUID, StorageKeyPDF: originalKey, StorageKeyAnnotatedPDF: annotatedKey,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -440,7 +441,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := paperMemory.NewRepository()
 			if !tt.missing {
-				if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, Title: "Test paper"}); err != nil {
+				if _, err := repo.Save(t.Context(), paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, Title: "Test paper"}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -558,7 +559,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 
 func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 	const stackUUID = "22222222-2222-4222-8222-222222222222"
-	paper := paperDomain.Paper{UUID: "11111111-1111-4111-8111-111111111111", Title: "Test paper"}
+	paper := paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "11111111-1111-4111-8111-111111111111", Title: "Test paper"}
 	stackService := newTestStackService(paper)
 	if err := stackService.Create(t.Context(), stackDomain.Stack{
 		UUID: stackUUID, Name: "Upload stack", Papers: []paperDomain.Paper{paper},
@@ -616,7 +617,7 @@ func TestPaperFilesExtractionFlag(t *testing.T) {
 	const stackUUID = "22222222-2222-4222-8222-222222222222"
 	const extractionLink = `href="/papers/` + paperUUID + `/pdf/extracted/viewer"`
 	repo := paperMemory.NewRepository()
-	if _, err := repo.Save(t.Context(), paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: "pdf/original.pdf"}); err != nil {
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyPDF: "pdf/original.pdf"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -639,6 +640,7 @@ func TestPaperFilesExtractionFlag(t *testing.T) {
 func TestStackPaperMetadataFragments(t *testing.T) {
 	const stackUUID = "22222222-2222-4222-8222-222222222222"
 	paper := paperDomain.Paper{
+		Owner: userDomain.User{ExternalID: "owner"},
 		UUID:  "11111111-1111-4111-8111-111111111111",
 		Title: "Test paper",
 		DOI:   "10.1000/test",
@@ -882,8 +884,8 @@ func TestHandleStackPaperRemoveRemovesPaperAndNavigatesToDetail(t *testing.T) {
 	removedPaperUUID := "11111111-1111-4111-8111-111111111111"
 	retainedPaperUUID := "22222222-2222-4222-8222-222222222222"
 	stack.Papers = []paperDomain.Paper{
-		{UUID: removedPaperUUID, Title: "Removed Paper"},
-		{UUID: retainedPaperUUID, Title: "Retained Paper"},
+		{Owner: user, UUID: removedPaperUUID, Title: "Removed Paper"},
+		{Owner: user, UUID: retainedPaperUUID, Title: "Retained Paper"},
 	}
 	stackService := newTestStackService(stack.Papers...)
 	if err := stackService.Create(t.Context(), *stack); err != nil {

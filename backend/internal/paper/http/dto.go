@@ -22,7 +22,12 @@ type PaperRequest struct {
 	Metadata                   MetadataRequest        `json:"metadata"`
 }
 
+type OwnerResponse struct {
+	ExternalID string `json:"external_id"`
+}
+
 type PaperResponse struct {
+	Owner                      OwnerResponse          `json:"owner"`
 	UUID                       string                 `json:"uuid"`
 	DOI                        string                 `json:"doi"`
 	Title                      string                 `json:"title"`
@@ -136,6 +141,7 @@ func NewPaperResponse(p domain.Paper) PaperResponse {
 	}
 
 	return PaperResponse{
+		Owner:                      OwnerResponse{ExternalID: p.Owner.ExternalID},
 		UUID:                       p.UUID,
 		DOI:                        p.DOI,
 		Title:                      p.Title,

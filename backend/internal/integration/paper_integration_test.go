@@ -260,6 +260,9 @@ func TestIntegrationStackPaperTimestamps(t *testing.T) {
 		}
 		for _, paper := range stack.Papers {
 			if paper.UUID == paperUUID {
+				if original.Owner.ExternalID == "" || paper.Owner != original.Owner {
+					t.Fatalf("stack paper owner = %+v, original = %+v", paper.Owner, original.Owner)
+				}
 				if original.CreatedAt.IsZero() || !paper.CreatedAt.Equal(original.CreatedAt) || !paper.UpdatedAt.After(original.UpdatedAt) {
 					t.Fatalf("stack paper timestamps = %v, %v; original = %v, %v", paper.CreatedAt, paper.UpdatedAt, original.CreatedAt, original.UpdatedAt)
 				}
@@ -302,7 +305,11 @@ func TestIntegrationSavePaper(t *testing.T) {
 		},
 	}
 	endpoint := app.baseURL + "/api/papers"
-	resp := app.doPostRequest(t, endpoint, paper)
+	// A client-supplied owner must never override the authenticated session.
+	resp := app.doPostRequest(t, endpoint, struct {
+		paperHttp.PaperRequest
+		Owner paperHttp.OwnerResponse `json:"owner"`
+	}{paper, paperHttp.OwnerResponse{ExternalID: "other-user"}})
 	defer resp.Body.Close()
 	assertStatusCode(t, resp, http.StatusCreated)
 
@@ -313,6 +320,9 @@ func TestIntegrationSavePaper(t *testing.T) {
 
 	var created paperHttp.PaperResponse
 	decodeJSON(t, resp, &created)
+	if created.Owner.ExternalID != "paper-owner" {
+		t.Fatalf("owner = %+v", created.Owner)
+	}
 	if created.UUID == "" {
 		t.Fatal("expected UUID to be not empty")
 	}
@@ -349,4 +359,11 @@ func TestIntegrationSavePaper(t *testing.T) {
 			t.Errorf("created metadata %s = %q, want %q", field.name, field.got, field.want)
 		}
 	}
+}
+
+func TestCreatePaperRequiresSession(t *testing.T) {
+	app := startApplication(t)
+	resp := app.doRequest(t, http.MethodPost, app.baseURL+"/api/papers", nil, nil)
+	defer resp.Body.Close()
+	assertStatusCode(t, resp, http.StatusUnauthorized)
 }

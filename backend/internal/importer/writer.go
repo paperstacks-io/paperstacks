@@ -37,7 +37,7 @@ func NewServiceWriter(papers *paperapp.PaperService) *ServiceWriter {
 func (w *ServiceWriter) Upsert(ctx context.Context, p paper.Paper) error {
 	existing, err := w.papers.GetByDOI(ctx, p.DOI)
 	if errors.Is(err, paper.ErrPaperNotFound) {
-		_, err := w.papers.Create(ctx, p)
+		_, err := w.papers.Create(ctx, p, systemOwner())
 		return err
 	}
 	if err != nil {

@@ -7,8 +7,8 @@ SET LOCAL ROLE app_rw;
 INSERT INTO public.app_user (external_id, email) VALUES
     ('metadata-owner', 'metadata-owner@example.invalid');
 
-INSERT INTO public.paper (uuid, title)
-VALUES ('62000000-0000-0000-0000-000000000001', 'Metadata test');
+INSERT INTO public.paper (uuid, owner_external_id, title)
+VALUES ('62000000-0000-0000-0000-000000000001', 'metadata-owner', 'Metadata test');
 INSERT INTO public.stack (uuid, name, owner_external_id)
 VALUES ('62000000-0000-0000-0000-000000000002', 'Metadata test', 'metadata-owner');
 

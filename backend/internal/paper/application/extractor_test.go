@@ -10,6 +10,7 @@ import (
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 type testTEIExtractor func(context.Context, io.Reader) ([]byte, error)
@@ -47,7 +48,7 @@ func TestDeleteFulltextTEI(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
 			repo := memory.NewRepository()
-			paper := domain.Paper{UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "original.pdf", StorageKeyAnnotatedPDF: "annotated.pdf", StorageKeyFulltextTEI: tt.key}
+			paper := domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, Title: "Keep title", StorageKeyPDF: "original.pdf", StorageKeyAnnotatedPDF: "annotated.pdf", StorageKeyFulltextTEI: tt.key}
 			if !tt.missingPaper {
 				var err error
 				paper, err = repo.Save(ctx, paper)
@@ -146,7 +147,7 @@ func TestExtractFulltextTEI(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
 			repo := memory.NewRepository()
-			if _, err := repo.Save(ctx, domain.Paper{UUID: paperUUID, StorageKeyPDF: pdfKey}); err != nil {
+			if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyPDF: pdfKey}); err != nil {
 				t.Fatal(err)
 			}
 			store := mockObjectStorage{objects: map[string]storedPDF{pdfKey: {body: []byte(pdf)}}}

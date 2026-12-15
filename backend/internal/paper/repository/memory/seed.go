@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func SeedData() []domain.Paper {
@@ -354,6 +355,7 @@ func seedData() []domain.Paper {
 
 	seededAt := time.Date(2026, time.January, 20, 11, 32, 0, 0, time.UTC)
 	for i := range papers {
+		papers[i].Owner = userDomain.User{ExternalID: "dbe3febc-ab91-486c-b51f-38ab0f59a4d9", Email: "demo@paperstacks.io"}
 		papers[i].CreatedAt = seededAt
 		papers[i].UpdatedAt = seededAt
 	}

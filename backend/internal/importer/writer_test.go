@@ -8,6 +8,7 @@ import (
 	paperapp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paper "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	papermemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func crossrefPaper(title string) paper.Paper {
@@ -33,7 +34,7 @@ func TestServiceWriterCreatesNewPaper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetByDOI: %v", err)
 	}
-	if got.UUID == "" || got.Title != "First" || got.Metadata.Publisher != "Crossref Publisher" {
+	if got.Owner != systemOwner() || got.UUID == "" || got.Title != "First" || got.Metadata.Publisher != "Crossref Publisher" {
 		t.Errorf("created paper = %+v", got)
 	}
 }
@@ -47,7 +48,7 @@ func TestServiceWriterUpdatesCrossrefFieldsOnly(t *testing.T) {
 	existing.Keywords = []string{"kept"}
 	existing.PublicationStatus = "published"
 	existing.Metadata.License = "CC-BY"
-	created, err := papers.Create(ctx, existing)
+	created, err := papers.Create(ctx, existing, userDomain.User{ExternalID: "owner"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -62,6 +63,9 @@ func TestServiceWriterUpdatesCrossrefFieldsOnly(t *testing.T) {
 	got, err := papers.GetByDOI(ctx, "10.1/upsert")
 	if err != nil {
 		t.Fatalf("GetByDOI: %v", err)
+	}
+	if got.Owner != created.Owner {
+		t.Errorf("owner changed to %+v", got.Owner)
 	}
 	if got.UUID != created.UUID {
 		t.Errorf("UUID = %q, want unchanged %q", got.UUID, created.UUID)

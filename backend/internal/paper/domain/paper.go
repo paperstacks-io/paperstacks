@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 // Paper represents a scientific publication with bibliographic metadata,
@@ -11,6 +13,9 @@ import (
 type Paper struct {
 	// UUID (Version 4) is uniquely identifies a paper across the whole application
 	UUID string
+
+	// Owner identifies the user who owns the paper across all stacks.
+	Owner userDomain.User
 
 	// DOI is the Digital Object Identifier that uniquely identifies
 	// the publication (e.g. "10.1145/1234567.1234568").
