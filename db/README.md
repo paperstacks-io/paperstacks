@@ -38,8 +38,6 @@ If `DATABASE_URL` is unset, the server uses in-memory repositories.
 | --- | --- | --- |
 | `created_at` | `timestamptz NOT NULL` | Creation of the database record |
 | `updated_at` | `timestamptz NOT NULL` | Latest SQL statement updating the row (LastUpdate) |
-| `created_by` | nullable `text` | Creating user's `app_user.external_id` |
-| `updated_by` | nullable `text` | Last editing user's `app_user.external_id` |
 
 PostgreSQL stores `timestamptz` as an absolute instant with microsecond precision;
 the session timezone controls its display. It does not retain the original
@@ -57,19 +55,6 @@ the parent automatically: update the parent explicitly if that operation should
 count as an edit. The init script creates this schema for a fresh database; it
 does not migrate existing databases.
 
-The application supplies both actor IDs on INSERT and `updated_by` on each UPDATE
-(explicitly NULL for system/unknown actors). A shared SQL login such as `app_rw`
-cannot identify the authenticated application user. Existing callers that omit
-these fields remain compatible but do not provide actor attribution; the database
-does not infer it. This schema change does not wire authentication into backend
-writes. A stack's owner is independent of its creator/editor.
-
-Actor IDs are foreign keys. Renaming an external ID cascades; deleting an actor
-sets these references to NULL without deleting papers or stacks. Stack ownership
-still has its existing RESTRICT constraint. NULL therefore means unknown, system,
-or a deleted user. Indexes support these foreign-key operations. These fields are
-record metadata, not a tamper-proof audit trail or full edit history.
-
 Other metadata considered: soft-deletion state belongs to issue #63; publication
 and import-source dates already belong to bibliographic fields. An edit history,
 deletion actor, and optimistic-lock version are deferred until their application
@@ -80,5 +65,5 @@ behavior is defined.
 Run `make db-init-smoke` from the repository root. It initializes a fresh database
 and executes `db/test/*_test.sql` with SQL errors treated as failures, including
 the metadata tests. The existing CI database job runs this target. Tests cover
-timestamp defaults and updates, actor constraints and deletion, system writes,
-and timezone-independent instants; test data is rolled back.
+timestamp defaults, updates, and timezone-independent instants. Each test rolls
+back its data.
