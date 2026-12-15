@@ -15,7 +15,7 @@ type Repository struct {
 }
 
 func NewRepository() *Repository {
-	return &Repository{}
+	return &Repository{data: []domain.User{domain.SystemUser()}}
 }
 
 func (r *Repository) GetByExternalID(_ context.Context, externalID string) (domain.User, error) {

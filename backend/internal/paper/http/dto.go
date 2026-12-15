@@ -18,7 +18,6 @@ type PaperRequest struct {
 	Abstract                   string                 `json:"abstract"`
 	Keywords                   []string               `json:"keywords"`
 	Type                       domain.PublicationType `json:"type"`
-	PDFStorageKey              string                 `json:"pdf_storage_key"`
 	Metadata                   MetadataRequest        `json:"metadata"`
 }
 
@@ -129,7 +128,6 @@ func (r PaperRequest) toDomain() domain.Paper {
 		Abstract:                   r.Abstract,
 		Keywords:                   r.Keywords,
 		Type:                       r.Type,
-		StorageKeyPDF:              r.PDFStorageKey,
 		Metadata:                   r.Metadata.toDomain(),
 	}
 }

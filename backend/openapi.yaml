@@ -65,12 +65,22 @@ paths:
       tags:
         - Papers
       summary: Search papers
+      description: Results can contain multiple copies of a DOI. Use the UUID to identify a specific paper.
     post:
       tags:
         - Papers
       summary: Create a paper
+      description: The session determines the owner. The response field owner.external_id is read-only.
       security:
-        - basicAuth: []
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Paper created
+        "401":
+          description: Authentication required
+        "409":
+          description: DOI already registered for this owner
 
   /papers/{uuid}:
     parameters:
@@ -84,18 +94,42 @@ paths:
       tags:
         - Papers
       summary: Get a paper by UUID
-    patch:
+    put:
       tags:
         - Papers
-      summary: Update a paper (partial)
+      summary: Update metadata for an owned paper
       security:
-        - basicAuth: []
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Metadata updated
+        "400":
+          description: Invalid paper or UUID mismatch
+        "401":
+          description: Authentication required
+        "403":
+          description: Another user owns this paper
+        "404":
+          description: Paper not found
+        "409":
+          description: DOI already registered for this owner
     delete:
       tags:
         - Papers
-      summary: Delete a paper
+      summary: Delete an owned paper
       security:
-        - basicAuth: []
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Paper deleted
+        "401":
+          description: Authentication required
+        "403":
+          description: Another user owns this paper
+        "404":
+          description: Paper not found
 
   /papers/doi/{doi}:
     parameters:
@@ -108,7 +142,17 @@ paths:
     get:
       tags:
         - Papers
-      summary: Get a saved paper by DOI
+      summary: Get the signed-in user’s copy by DOI
+      security:
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Paper found
+        "401":
+          description: Authentication required
+        "404":
+          description: No active paper with this DOI for the signed-in user
 
   /stacks:
     get:
@@ -177,15 +221,35 @@ paths:
     post:
       tags:
         - Stacks
-      summary: Add a paper to a stack
+      summary: Add an owned paper to an owned stack
       security:
-        - basicAuth: []
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Paper linked
+        "401":
+          description: Authentication required
+        "403":
+          description: The caller must own both records
+        "404":
+          description: Stack or paper not found
     delete:
       tags:
         - Stacks
       summary: Remove a paper from a stack
       security:
-        - basicAuth: []
+        - hankoCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Paper unlinked
+        "401":
+          description: Authentication required
+        "403":
+          description: The caller must own the stack
+        "404":
+          description: Stack not found
 
   /stacks/{uuid}/activity:
     parameters:
@@ -199,3 +263,13 @@ paths:
       tags:
         - Stacks
       summary: Get activity for a stack
+
+components:
+  securitySchemes:
+    hankoCookie:
+      type: apiKey
+      in: cookie
+      name: hanko
+    bearerAuth:
+      type: http
+      scheme: bearer

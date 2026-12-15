@@ -22,11 +22,11 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if want.CreatedAt.IsZero() || !want.UpdatedAt.Equal(want.CreatedAt) {
 		t.Fatalf("saved timestamps = %v, %v", want.CreatedAt, want.UpdatedAt)
 	}
-	if err := repo.AttachPDF(ctx, paper.UUID, "pdf/test.pdf"); err != nil {
+	if err := repo.AttachPDF(ctx, "owner", paper.UUID, "pdf/test.pdf"); err != nil {
 		t.Fatal(err)
 	}
 	want.StorageKeyPDF = "pdf/test.pdf"
-	if err := repo.AttachFulltextTEI(ctx, paper.UUID, "tei/fulltext.xml"); err != nil {
+	if err := repo.AttachFulltextTEI(ctx, "owner", paper.UUID, "tei/fulltext.xml"); err != nil {
 		t.Fatal(err)
 	}
 	want.StorageKeyFulltextTEI = "tei/fulltext.xml"
@@ -41,7 +41,7 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 
 	paper.Title = "Edited"
 	paper.StorageKeyAnnotatedPDF = ""
-	if err := repo.Update(ctx, paper.UUID, paper); err != nil {
+	if err := repo.Update(ctx, "owner", paper.UUID, paper); err != nil {
 		t.Fatal(err)
 	}
 	want.Title = paper.Title
@@ -53,7 +53,7 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("after stale edit = %#v, %v; want %#v", got, err, want)
 	}
-	if err := repo.DetachPDF(ctx, paper.UUID); err != nil {
+	if err := repo.DetachPDF(ctx, "owner", paper.UUID); err != nil {
 		t.Fatal(err)
 	}
 	detached, err := repo.GetByUUID(ctx, paper.UUID)
@@ -63,14 +63,14 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 	if detached.StorageKeyAnnotatedPDF != want.StorageKeyAnnotatedPDF {
 		t.Fatalf("detaching the original PDF changed the annotated key to %q", detached.StorageKeyAnnotatedPDF)
 	}
-	if err := repo.DetachAnnotatedPDF(ctx, paper.UUID); err != nil {
+	if err := repo.DetachAnnotatedPDF(ctx, "owner", paper.UUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+	if err := repo.DetachFulltextTEI(ctx, "owner", paper.UUID); err != nil {
 		t.Fatal(err)
 	}
 	// A stale edit must not restore a removed attachment either.
-	if err := repo.Update(ctx, paper.UUID, got); err != nil {
+	if err := repo.Update(ctx, "owner", paper.UUID, got); err != nil {
 		t.Fatal(err)
 	}
 	want.StorageKeyPDF = ""
@@ -89,16 +89,16 @@ func TestPDFAttachmentPreservesPaperEdits(t *testing.T) {
 func TestPDFAttachmentMissingPaper(t *testing.T) {
 	repo := NewRepository()
 	ctx := context.Background()
-	if err := repo.AttachPDF(ctx, "missing", "pdf/test.pdf"); !errors.Is(err, domain.ErrPaperNotFound) {
+	if err := repo.AttachPDF(ctx, "owner", "missing", "pdf/test.pdf"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("AttachPDF error = %v, want ErrPaperNotFound", err)
 	}
-	if err := repo.DetachPDF(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
+	if err := repo.DetachPDF(ctx, "owner", "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("DetachPDF error = %v, want ErrPaperNotFound", err)
 	}
-	if err := repo.AttachFulltextTEI(ctx, "missing", "tei/fulltext.xml"); !errors.Is(err, domain.ErrPaperNotFound) {
+	if err := repo.AttachFulltextTEI(ctx, "owner", "missing", "tei/fulltext.xml"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("AttachFulltextTEI error = %v, want ErrPaperNotFound", err)
 	}
-	if err := repo.DetachFulltextTEI(ctx, "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
+	if err := repo.DetachFulltextTEI(ctx, "owner", "missing"); !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("DetachFulltextTEI error = %v, want ErrPaperNotFound", err)
 	}
 }
@@ -265,11 +265,36 @@ func TestPaperOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Owner.ExternalID = "other"
-	if err := repo.Update(ctx, p.UUID, p); err != nil {
+	if err := repo.Update(ctx, "original", p.UUID, p); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.GetByUUID(ctx, p.UUID)
 	if err != nil || got.Owner.ExternalID != "original" {
 		t.Fatalf("owner after update = %+v, error = %v", got.Owner, err)
+	}
+}
+
+func TestDOIUniquenessAndSortingAcrossOwners(t *testing.T) {
+	ctx := t.Context()
+	repo := &Repository{}
+	a := domain.Paper{UUID: "a", DOI: "10.1/same", Title: "Zulu", Owner: userDomain.User{ExternalID: "alice"}}
+	b := domain.Paper{UUID: "b", DOI: a.DOI, Title: "Alpha", Owner: userDomain.User{ExternalID: "bob"}}
+	c := domain.Paper{UUID: "c", DOI: "10.1/other", Title: "Middle", Owner: a.Owner}
+	for _, p := range []domain.Paper{a, b, c} {
+		if _, err := repo.Save(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := repo.Search(ctx, domain.SearchOptions{SortBy: "title"})
+	if err != nil || len(result.Items) != 3 || result.Items[0].UUID != "b" || result.Items[2].UUID != "a" {
+		t.Fatalf("sort order: %+v, %v", result.Items, err)
+	}
+	c.DOI = a.DOI
+	if err := repo.Update(ctx, "alice", c.UUID, c); err != domain.ErrPaperAlreadyExists {
+		t.Fatalf("duplicate within owner: %v", err)
+	}
+	b.DOI = "10.1/other"
+	if err := repo.Update(ctx, "bob", b.UUID, b); err != nil {
+		t.Fatalf("independent update: %v", err)
 	}
 }

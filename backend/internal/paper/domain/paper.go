@@ -70,6 +70,11 @@ type Paper struct {
 	UpdatedAt time.Time
 }
 
+// IsOwnedBy checks the authenticated external ID against the persisted owner.
+func (p Paper) IsOwnedBy(userID string) bool {
+	return strings.TrimSpace(userID) != "" && p.Owner.ExternalID == userID
+}
+
 func (p Paper) Normalize() Paper {
 	p.DOI = strings.TrimSpace(p.DOI)
 	p.Title = strings.TrimSpace(p.Title)

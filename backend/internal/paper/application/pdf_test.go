@@ -137,7 +137,7 @@ func TestUploadPDFCleansUpDerivatives(t *testing.T) {
 				return tt.teiErr
 			}}
 			service := NewPaperService(repo, store)
-			key, err := service.UploadPDF(ctx, domain.UploadPDFOptions{PaperUUID: paperUUID, File: bytes.NewBufferString("%PDF-1.4\nnew PDF")})
+			key, err := service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{PaperUUID: paperUUID, File: bytes.NewBufferString("%PDF-1.4\nnew PDF")})
 			if key != paper.StorageKeyPDF || (err != nil) != (tt.annotationErr != nil || tt.teiErr != nil) {
 				t.Fatalf("UploadPDF = %q, %v", key, err)
 			}
@@ -208,7 +208,7 @@ func TestUploadPDFSuccess(t *testing.T) {
 		Size:      int64(len(pdfContent)),
 	}
 
-	storageKey, err := service.UploadPDF(ctx, opts)
+	storageKey, err := service.UploadPDF(ctx, "owner", opts)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -267,14 +267,14 @@ func TestAnnotatedPDFAttachment(t *testing.T) {
 			wantOriginal := ""
 			if tc.hasOriginal {
 				var err error
-				wantOriginal, err = service.UploadPDF(ctx, domain.UploadPDFOptions{
+				wantOriginal, err = service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{
 					PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\noriginal"),
 				})
 				if err != nil || wantOriginal != originalKey {
 					t.Fatalf("UploadPDF = %q, %v; want %q", wantOriginal, err, originalKey)
 				}
 			}
-			key, err := service.UploadAnnotatedPDF(ctx, domain.UploadPDFOptions{
+			key, err := service.UploadAnnotatedPDF(ctx, "owner", domain.UploadPDFOptions{
 				PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\nannotated"),
 			})
 			if err != nil || key != annotatedKey {
@@ -288,9 +288,9 @@ func TestAnnotatedPDFAttachment(t *testing.T) {
 				t.Fatalf("annotated PDF exists before deletion = %v, error = %v", exists, err)
 			}
 			if tc.hasOriginal {
-				err = service.DeletePDF(ctx, uuid)
+				err = service.DeletePDF(ctx, "owner", uuid)
 			} else {
-				err = service.DeleteAnnotatedPDF(ctx, uuid)
+				err = service.DeleteAnnotatedPDF(ctx, "owner", uuid)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -324,7 +324,7 @@ func TestDeleteAnnotatedPDFPreservesOriginal(t *testing.T) {
 	objects := map[string]storedPDF{originalKey: {}, annotatedKey: {}}
 	service := NewPaperService(repo, mockObjectStorage{objects: objects})
 
-	if err := service.DeleteAnnotatedPDF(ctx, uuid); err != nil {
+	if err := service.DeleteAnnotatedPDF(ctx, "owner", uuid); err != nil {
 		t.Fatal(err)
 	}
 	paper, err := repo.GetByUUID(ctx, uuid)
@@ -354,9 +354,9 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	}
 	service := NewPaperService(repo, mockObjectStorage{
 		objects: make(map[string]storedPDF),
-		onPut:   func() error { return repo.Update(ctx, uuid, edited) },
+		onPut:   func() error { return repo.Update(ctx, "owner", uuid, edited) },
 	})
-	key, err := service.UploadPDF(ctx, domain.UploadPDFOptions{PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\ncontent")})
+	key, err := service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\ncontent")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestUploadPDFPreservesInterveningEdits(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, edited) {
 		t.Fatalf("paper after upload = %#v, %v; want %#v", got, err, edited)
 	}
-	if err := service.DeletePDF(ctx, " "+uuid+" "); err != nil {
+	if err := service.DeletePDF(ctx, "owner", " "+uuid+" "); err != nil {
 		t.Fatal(err)
 	}
 	edited.StorageKeyPDF = ""
@@ -391,9 +391,9 @@ func TestUploadPDFPaperDeletedDuringUpload(t *testing.T) {
 	}
 	service := NewPaperService(repo, mockObjectStorage{
 		objects: make(map[string]storedPDF),
-		onPut:   func() error { return repo.Delete(ctx, uuid) },
+		onPut:   func() error { return repo.Delete(ctx, "owner", uuid) },
 	})
-	key, err := service.UploadPDF(ctx, domain.UploadPDFOptions{PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\ncontent")})
+	key, err := service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{PaperUUID: uuid, File: bytes.NewBufferString("%PDF-1.4\ncontent")})
 	if key != "" || !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Fatalf("UploadPDF = %q, %v; want empty key and ErrPaperNotFound", key, err)
 	}
@@ -406,14 +406,14 @@ func TestAttachPDF(t *testing.T) {
 	if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: uuid}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.attachPDF(ctx, " "+uuid+" ", " archive/test.pdf "); err != nil {
+	if err := service.attachPDF(ctx, "owner", " "+uuid+" ", " archive/test.pdf "); err != nil {
 		t.Fatal(err)
 	}
 	paper, err := repo.GetByUUID(ctx, uuid)
 	if err != nil || paper.StorageKeyPDF != "archive/test.pdf" {
 		t.Fatalf("attached key = %q, error = %v", paper.StorageKeyPDF, err)
 	}
-	if err := service.attachPDF(ctx, uuid, " "); !errors.Is(err, domain.ErrInvalidPaper) {
+	if err := service.attachPDF(ctx, "owner", uuid, " "); !errors.Is(err, domain.ErrInvalidPaper) {
 		t.Fatalf("attachPDF empty key error = %v, want ErrInvalidPaper", err)
 	}
 }
@@ -423,7 +423,7 @@ type detachFailingRepository struct {
 	err error
 }
 
-func (r detachFailingRepository) DetachPDF(context.Context, string) error {
+func (r detachFailingRepository) DetachPDF(context.Context, string, string) error {
 	return r.err
 }
 
@@ -468,7 +468,7 @@ func TestDeletePDF(t *testing.T) {
 				repository = detachFailingRepository{Repository: repo, err: tc.detachErr}
 			}
 			service := NewPaperService(repository, mockObjectStorage{objects: objects, err: tc.storageErr})
-			if err := service.DeletePDF(ctx, " "+uuid+" "); !errors.Is(err, tc.wantErr) {
+			if err := service.DeletePDF(ctx, "owner", " "+uuid+" "); !errors.Is(err, tc.wantErr) {
 				t.Fatalf("DeletePDF error = %v, want %v", err, tc.wantErr)
 			}
 			_, objectExists := objects[key]
@@ -513,7 +513,7 @@ func TestUploadPDFInvalidMagicBytes(t *testing.T) {
 		Size:      int64(len(invalidContent)),
 	}
 
-	_, err := service.UploadPDF(ctx, opts)
+	_, err := service.UploadPDF(ctx, "owner", opts)
 	if !errors.Is(err, domain.ErrInvalidFileType) {
 		t.Errorf("expected ErrInvalidFileType, got: %v", err)
 	}
@@ -540,7 +540,7 @@ func TestUploadPDFActualStreamExceedsLimit(t *testing.T) {
 		Size:      0,
 	}
 
-	_, err := service.UploadPDF(ctx, opts)
+	_, err := service.UploadPDF(ctx, "owner", opts)
 	if !errors.Is(err, domain.ErrFileSizeExceeded) {
 		t.Errorf("expected ErrFileSizeExceeded, got: %v", err)
 	}
@@ -561,7 +561,7 @@ func TestUploadPDFPaperDoesNotExist(t *testing.T) {
 		Size:      int64(len(pdfContent)),
 	}
 
-	_, err := service.UploadPDF(ctx, opts)
+	_, err := service.UploadPDF(ctx, "owner", opts)
 	if !errors.Is(err, domain.ErrPaperNotFound) {
 		t.Errorf("expected ErrPaperNotFound, got: %v", err)
 	}
@@ -574,14 +574,14 @@ func TestPDFsAreStoredByPaperUUID(t *testing.T) {
 	ctx := context.Background()
 	paperUUIDs := []string{"a4b065f1-1b88-4f50-a7fe-1177f3489fcf", "a4b065f1-1b88-4f50-a7fe-1177f3489fd0"}
 	for _, paperUUID := range paperUUIDs {
-		if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, DOI: "10.1000/same-paper", Title: "Test Paper"}); err != nil {
+		if _, err := repo.Save(ctx, domain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, DOI: "10.1000/" + paperUUID, Title: "Test Paper"}); err != nil {
 			t.Fatal(err)
 		}
 		if exists, err := service.PDFExists(ctx, "papers/"+paperUUID+"/upload.pdf"); err != nil || exists {
 			t.Fatalf("PDFExists before upload = %v, %v", exists, err)
 		}
 		content := "%PDF-1.4\n" + paperUUID
-		storageKey, err := service.UploadPDF(ctx, domain.UploadPDFOptions{
+		storageKey, err := service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{
 			PaperUUID: paperUUID,
 			FileName:  "main.pdf", File: bytes.NewBufferString(content),
 		})
@@ -656,7 +656,7 @@ func TestPDFStorageErrors(t *testing.T) {
 	}
 	wantErr := errors.New("storage unavailable")
 	service := NewPaperService(repo, mockObjectStorage{err: wantErr})
-	if _, err := service.UploadPDF(ctx, domain.UploadPDFOptions{
+	if _, err := service.UploadPDF(ctx, "owner", domain.UploadPDFOptions{
 		PaperUUID: "paper-one", FileName: "main.pdf",
 		File: bytes.NewBufferString("%PDF-1.4\ncontent"),
 	}); !errors.Is(err, wantErr) {
@@ -686,4 +686,33 @@ func (m mockObjectStorage) DeletePrefix(ctx context.Context, prefix string) erro
 		}
 	}
 	return nil
+}
+
+func TestNonOwnerCannotMutatePaperOrFiles(t *testing.T) {
+	ctx := t.Context()
+	repo := paperMemory.NewRepository()
+	original, err := repo.Save(ctx, domain.Paper{UUID: "11111111-1111-4111-8111-111111111111", Owner: userDomain.User{ExternalID: "owner"}, Title: "Original", DOI: "10.1/test", StorageKeyPDF: "original.pdf", StorageKeyAnnotatedPDF: "notes.pdf", StorageKeyFulltextTEI: "paper.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := mockObjectStorage{onPut: func() error { t.Fatal("unexpected upload"); return nil }, onDelete: func(string) error { t.Fatal("unexpected deletion"); return nil }}
+	service := NewPaperServiceWithExtras(repo, store, testTEIExtractor(func(context.Context, io.Reader) ([]byte, error) { t.Fatal("unexpected extraction"); return nil, nil }))
+	id := original.UUID
+	for _, actor := range []string{"other", "", "OWNER", " "} {
+		changed := original
+		changed.Owner.ExternalID = actor
+		changed.Title = "Changed"
+		opts := domain.UploadPDFOptions{PaperUUID: id, File: strings.NewReader("%PDF-1.4")}
+		_, upload := service.UploadPDF(ctx, actor, opts)
+		_, annotate := service.UploadAnnotatedPDF(ctx, actor, opts)
+		_, extract := service.ExtractFulltextTEI(ctx, actor, id)
+		for name, err := range map[string]error{"update": service.Update(ctx, actor, id, changed), "delete": service.Delete(ctx, actor, id), "upload": upload, "annotate": annotate, "extract": extract, "remove PDF": service.DeletePDF(ctx, actor, id), "remove annotations": service.DeleteAnnotatedPDF(ctx, actor, id), "remove TEI": service.DeleteFulltextTEI(ctx, actor, id)} {
+			if !errors.Is(err, domain.ErrPaperForbidden) {
+				t.Errorf("%s by %q: %v", name, actor, err)
+			}
+		}
+	}
+	if got, err := repo.GetByUUID(ctx, id); err != nil || !reflect.DeepEqual(got, original) {
+		t.Fatalf("paper changed: %+v, %v", got, err)
+	}
 }

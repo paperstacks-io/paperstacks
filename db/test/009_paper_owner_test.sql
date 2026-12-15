@@ -26,11 +26,13 @@ BEGIN
 
     INSERT INTO public.paper (uuid, owner_external_id, doi)
     VALUES (paper_id, 'paper-owner', '10.0000/owner-test');
-    INSERT INTO public.paper (uuid, owner_external_id) VALUES (gen_random_uuid(), 'system:crossref');
+    INSERT INTO public.paper (uuid, owner_external_id) VALUES (gen_random_uuid(), 'system');
+    INSERT INTO public.paper (uuid, owner_external_id, doi)
+    VALUES (gen_random_uuid(), 'system', '10.0000/owner-test');
     BEGIN
         INSERT INTO public.paper (uuid, owner_external_id, doi)
-        VALUES (gen_random_uuid(), 'system:crossref', '10.0000/owner-test');
-        RAISE EXCEPTION 'Duplicate DOI accepted for another owner';
+        VALUES (gen_random_uuid(), 'system', '10.0000/owner-test');
+        RAISE EXCEPTION 'Duplicate DOI accepted for the same owner';
     EXCEPTION WHEN unique_violation THEN
         NULL;
     END;

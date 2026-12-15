@@ -29,9 +29,18 @@ import (
 	userMemory "github.com/paperstacks.io/paperstacks/internal/user/repository/memory"
 )
 
+func viewerPaperService(t *testing.T) *paperApp.PaperService {
+	t.Helper()
+	repo := paperMemory.NewRepository()
+	if _, err := repo.Save(t.Context(), paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "11111111-1111-4111-8111-111111111111"}); err != nil {
+		t.Fatal(err)
+	}
+	return paperApp.NewPaperService(repo, nil)
+}
+
 func TestPaperPDFViewerRoute(t *testing.T) {
 	mux := http.NewServeMux()
-	if err := AddRoute(mux, config.Config{}, slog.Default(), nil, nil, nil, nil); err != nil {
+	if err := AddRoute(mux, config.Config{}, slog.Default(), viewerPaperService(t), nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	const pdfURL = "/papers/11111111-1111-4111-8111-111111111111/pdf"
@@ -44,7 +53,7 @@ func TestPaperPDFViewerRoute(t *testing.T) {
 		t.Fatalf("signed-out response = %d, Location %q, want 303 and %q", rec.Code, rec.Header().Get("Location"), want)
 	}
 
-	req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true}))
+	req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") ||
@@ -65,7 +74,8 @@ func TestHandlePaperPDFViewerProvidesPDFURL(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/papers/11111111-1111-4111-8111-111111111111/pdf/viewer", nil)
 	req.SetPathValue("paperUUID", "11111111-1111-4111-8111-111111111111")
 	rec := httptest.NewRecorder()
-	handlePaperPDFViewer(tmpl, "").ServeHTTP(rec, req)
+	req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
+	handlePaperPDFViewer(tmpl, "", viewerPaperService(t)).ServeHTTP(rec, req)
 	if want := "/papers/11111111-1111-4111-8111-111111111111/pdf"; rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Fatalf("viewer response = %d, body %q, want 200 and %q", rec.Code, rec.Body.String(), want)
 	}
@@ -101,10 +111,10 @@ func TestPaperPDFExtractedRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx := commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true})
+	ctx := commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true, UserID: "owner"})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, extractedURL+"/viewer", nil).WithContext(ctx))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `hx-get="`+contentURL+`"`) ||
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `hx-post="`+extractedURL+`"`) ||
 		!strings.Contains(rec.Body.String(), `hx-trigger="load"`) ||
 		!strings.Contains(rec.Body.String(), "loading-spinner") || store.key != "" {
 		t.Fatalf("viewer response = %d, storage key = %q, body = %q", rec.Code, store.key, rec.Body.String())
@@ -112,7 +122,7 @@ func TestPaperPDFExtractedRoutes(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, extractedURL, nil).WithContext(ctx))
-	if rec.Code != http.StatusNotFound || store.key != "" {
+	if rec.Code != http.StatusMethodNotAllowed || store.key != "" {
 		t.Fatalf("removed download route response = %d, storage key = %q", rec.Code, store.key)
 	}
 
@@ -172,10 +182,12 @@ func TestPaperAnnotatedPDFUploadRoute(t *testing.T) {
 		body        string
 		contentType string
 		signedOut   bool
+		nonOwner    bool
 		unknownSize bool
 		wantStatus  int
 	}{
 		{name: "success", body: pdf, wantStatus: http.StatusNoContent},
+		{name: "non-owner", body: pdf, nonOwner: true, wantStatus: http.StatusForbidden},
 		{name: "signed out", body: pdf, signedOut: true, wantStatus: http.StatusSeeOther},
 		{name: "invalid UUID", uuid: "invalid", body: pdf, wantStatus: http.StatusBadRequest},
 		{name: "unknown paper", uuid: "22222222-2222-4222-8222-222222222222", body: pdf, wantStatus: http.StatusNotFound},
@@ -208,7 +220,11 @@ func TestPaperAnnotatedPDFUploadRoute(t *testing.T) {
 				req.ContentLength = -1
 			}
 			if !tt.signedOut {
-				req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "reader"}))
+				userID := "owner"
+				if tt.nonOwner {
+					userID = "reader"
+				}
+				req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: userID}))
 			}
 			res := httptest.NewRecorder()
 			mux.ServeHTTP(res, req)
@@ -252,21 +268,17 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 	const paperUUID = "11111111-1111-4111-8111-111111111111"
 	const stackUUID = "22222222-2222-4222-8222-222222222222"
 	for _, tt := range []struct {
-		name         string
-		noAuth       bool
-		forbidden    bool
-		notInStack   bool
-		missingStack bool
-		noPDF        bool
-		wantStatus   int
-		storeErr     error
-		wantError    string
+		name       string
+		noAuth     bool
+		forbidden  bool
+		noPDF      bool
+		wantStatus int
+		storeErr   error
+		wantError  string
 	}{
 		{name: "success", wantStatus: http.StatusOK},
 		{name: "already removed", noPDF: true, wantStatus: http.StatusOK},
-		{name: "forbidden", forbidden: true, wantStatus: http.StatusForbidden, wantError: "not allowed"},
-		{name: "paper not in stack", notInStack: true, wantStatus: http.StatusNotFound, wantError: "does not belong"},
-		{name: "missing stack", missingStack: true, wantStatus: http.StatusInternalServerError, wantError: "stack could not be loaded"},
+		{name: "forbidden", forbidden: true, wantStatus: http.StatusForbidden, wantError: "Only the paper owner"},
 		{name: "storage failure", storeErr: errors.New("storage unavailable"), wantStatus: http.StatusInternalServerError, wantError: "PDF could not be removed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -276,22 +288,12 @@ func TestHandlePaperDeletePDF(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !tt.noPDF {
-				if err := repo.AttachPDF(t.Context(), paperUUID, "pdf/test.pdf"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			stackService := stackApp.NewStackService(stackMemory.NewRepository(nil), nil)
-			stack := stackDomain.Stack{UUID: stackUUID, Name: "Test stack", Owner: userDomain.User{ExternalID: "owner"}, Papers: []paperDomain.Paper{paper}}
-			if tt.notInStack {
-				stack.Papers = nil
-			}
-			if !tt.missingStack {
-				if err := stackService.Create(t.Context(), stack); err != nil {
+				if err := repo.AttachPDF(t.Context(), "owner", paperUUID, "pdf/test.pdf"); err != nil {
 					t.Fatal(err)
 				}
 			}
 			store := &deletePDFTestStore{err: tt.storeErr}
-			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, false, false)
+			handler := handlePaperDeletePDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), false, false)
 			req := newStackPaperRemoveRequest(t, stackUUID, paperUUID, "owner", "owner@example.com")
 			if tt.noAuth {
 				req = req.WithContext(context.Background())
@@ -342,14 +344,12 @@ func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		userID      string
-		notInStack  bool
 		storeErr    error
 		wantStatus  int
 		wantDeleted string
 	}{
 		{name: "owner reverts PDF", userID: "owner", wantStatus: http.StatusOK, wantDeleted: annotatedKey},
 		{name: "forbidden", userID: "other", wantStatus: http.StatusForbidden},
-		{name: "paper outside stack", userID: "owner", notInStack: true, wantStatus: http.StatusNotFound},
 		{name: "storage failure", userID: "owner", storeErr: errors.New("storage unavailable"), wantStatus: http.StatusInternalServerError, wantDeleted: annotatedKey},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -362,17 +362,9 @@ func TestPaperDeleteAnnotatedPDFRoute(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stack := stackDomain.Stack{UUID: stackUUID, Name: "Test stack", Owner: userDomain.User{ExternalID: "owner"}}
-			if !tt.notInStack {
-				stack.Papers = []paperDomain.Paper{paper}
-			}
-			stackService := stackApp.NewStackService(stackMemory.NewRepository(nil), nil)
-			if err := stackService.Create(ctx, stack); err != nil {
-				t.Fatal(err)
-			}
 			store := &deletePDFTestStore{err: tt.storeErr}
 			mux := http.NewServeMux()
-			if err := AddRoute(mux, config.Config{FeaturePDFExtractorEnabled: true}, testLogger(), paperApp.NewPaperService(repo, store), stackService, nil, nil); err != nil {
+			if err := AddRoute(mux, config.Config{FeaturePDFExtractorEnabled: true}, testLogger(), paperApp.NewPaperService(repo, store), nil, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -409,19 +401,17 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 	const paperUUID = "11111111-1111-4111-8111-111111111111"
 	const stackURL = "/stacks/22222222-2222-4222-8222-222222222222"
 	tests := []struct {
-		name         string
-		content      string
-		field        string
-		missing      bool
-		noAuth       bool
-		forbidden    bool
-		notInStack   bool
-		missingStack bool
-		existingPDF  bool
-		malformed    bool
-		wantStatus   int
-		storeErr     error
-		want         string
+		name        string
+		content     string
+		field       string
+		missing     bool
+		noAuth      bool
+		forbidden   bool
+		existingPDF bool
+		malformed   bool
+		wantStatus  int
+		storeErr    error
+		want        string
 	}{
 		{name: "success", wantStatus: http.StatusOK, field: "file", content: "%PDF-1.4\ncontent", want: ""},
 		{name: "existing PDF with invalid upload", existingPDF: true, wantStatus: http.StatusUnprocessableEntity, field: "file", content: "not a PDF", want: "not a valid PDF"},
@@ -429,9 +419,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 		{name: "invalid PDF", wantStatus: http.StatusUnprocessableEntity, field: "file", content: "not a PDF", want: "not a valid PDF"},
 		{name: "missing file", wantStatus: http.StatusUnprocessableEntity, field: "other", want: "Choose a PDF file"},
 		{name: "missing paper", wantStatus: http.StatusNotFound, field: "file", missing: true, want: "paper could not be found"},
-		{name: "forbidden", wantStatus: http.StatusForbidden, forbidden: true, want: "not allowed"},
-		{name: "paper not in stack", wantStatus: http.StatusNotFound, notInStack: true, field: "file", content: "%PDF-1.4\ncontent", want: "does not belong"},
-		{name: "missing stack", wantStatus: http.StatusInternalServerError, missingStack: true, want: "PDF section could not be loaded"},
+		{name: "forbidden", wantStatus: http.StatusForbidden, forbidden: true, field: "file", content: "%PDF-1.4", want: "Only the paper owner"},
 		{name: "storage error", wantStatus: http.StatusInternalServerError, field: "file", content: "%PDF-1.4\ncontent", storeErr: errors.New("storage unavailable"), want: "could not be uploaded"},
 		{name: "existing PDF with storage error", existingPDF: true, wantStatus: http.StatusInternalServerError, field: "file", content: "%PDF-1.4\ncontent", storeErr: errors.New("storage unavailable"), want: "could not be uploaded"},
 		{name: "file too large", wantStatus: http.StatusRequestEntityTooLarge, field: "file", content: "%PDF-" + strings.Repeat("x", paperDomain.PDFMaxFileSize), want: "no larger than 10 MiB"},
@@ -446,27 +434,12 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				}
 			}
 			if tt.existingPDF {
-				if err := repo.AttachPDF(t.Context(), paperUUID, "pdf/existing.pdf"); err != nil {
+				if err := repo.AttachPDF(t.Context(), "owner", paperUUID, "pdf/existing.pdf"); err != nil {
 					t.Fatal(err)
 				}
 			}
 			store := &uploadPDFTestStore{err: tt.storeErr}
-			stackService := stackApp.NewStackService(stackMemory.NewRepository(nil), nil)
-			stack := stackDomain.Stack{
-				UUID:   strings.TrimPrefix(stackURL, "/stacks/"),
-				Name:   "Upload stack",
-				Owner:  userDomain.User{ExternalID: "owner"},
-				Papers: []paperDomain.Paper{{UUID: paperUUID}},
-			}
-			if tt.notInStack {
-				stack.Papers = nil
-			}
-			if !tt.missingStack {
-				if err := stackService.Create(t.Context(), stack); err != nil {
-					t.Fatal(err)
-				}
-			}
-			handler := handlePaperUploadPDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), stackService, true)
+			handler := handlePaperUploadPDF(testLogger(), testWebTemplate(t), paperApp.NewPaperService(repo, store), true)
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)
 			file, err := writer.CreateFormFile(tt.field, "paper.pdf")
@@ -484,7 +457,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 			if tt.malformed {
 				req.Header.Set("Content-Type", "multipart/form-data; boundary=wrong-boundary")
 			}
-			req.SetPathValue("stackUUID", stack.UUID)
+			req.SetPathValue("stackUUID", strings.TrimPrefix(stackURL, "/stacks/"))
 			req.SetPathValue("paperUUID", paperUUID)
 			if !tt.noAuth {
 				req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{UserID: "owner", IsValid: true}))
@@ -513,7 +486,7 @@ func TestHandlePaperUploadPDF(t *testing.T) {
 				if paper.StorageKeyPDF != wantKey {
 					t.Fatalf("failed upload changed PDF key: got %q, want %q", paper.StorageKeyPDF, wantKey)
 				}
-				if (tt.noAuth || tt.forbidden || tt.missingStack || tt.notInStack) && store.input.Key != "" {
+				if (tt.noAuth || tt.forbidden) && store.input.Key != "" {
 					t.Fatal("unauthorized upload reached object storage")
 				}
 				return
@@ -562,7 +535,7 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 	paper := paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: "11111111-1111-4111-8111-111111111111", Title: "Test paper"}
 	stackService := newTestStackService(paper)
 	if err := stackService.Create(t.Context(), stackDomain.Stack{
-		UUID: stackUUID, Name: "Upload stack", Papers: []paperDomain.Paper{paper},
+		UUID: stackUUID, Name: "Upload stack", Owner: paper.Owner, Papers: []paperDomain.Paper{paper},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -595,6 +568,7 @@ func TestPaperInfoURLsIncludeStackUUID(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/stacks/"+stackUUID, nil)
 			req.SetPathValue("stackUUID", stackUUID)
 			req.SetPathValue("paperUUID", paper.UUID)
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 			rr := httptest.NewRecorder()
 			tt.handler.ServeHTTP(rr, req)
 			if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), tt.want) {
@@ -627,7 +601,7 @@ func TestPaperFilesExtractionFlag(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/stacks/"+stackUUID+"/papers/"+paperUUID, nil)
-		req = req.WithContext(commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true}))
+		req = req.WithContext(commonauth.ContextWithSession(t.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)
 		shown := strings.Contains(res.Body.String(), extractionLink)
@@ -671,7 +645,7 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
-			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true}))
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
 			body := rec.Body.String()
@@ -740,6 +714,7 @@ func TestStackPaperMetadataFragments(t *testing.T) {
 		},
 	} {
 		req := httptest.NewRequest(http.MethodPatch, metadataURL, strings.NewReader(tt.form.Encode()))
+		req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -1015,4 +990,42 @@ func testWebTemplate(t *testing.T) *template.Template {
 
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func TestStackPaperEditPermissions(t *testing.T) {
+	const stackID = "22222222-2222-4222-8222-222222222222"
+	const paperID = "11111111-1111-4111-8111-111111111111"
+	papers := viewerPaperService(t)
+	mux := http.NewServeMux()
+	if err := AddRoute(mux, config.Config{}, testLogger(), papers, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	path := "/stacks/" + stackID + "/papers/" + paperID
+	for _, tc := range []struct {
+		method, path, user string
+		want               int
+	}{
+		{"GET", path, "other", 403},
+		{"GET", path + "/metadata", "other", 403},
+		{"GET", path + "/metadata/edit", "other", 403},
+		{"PATCH", path + "/metadata", "", 303},
+		{"PATCH", path + "/metadata", "other", 403},
+		{"GET", path + "/metadata/edit", "owner", 200},
+		{"PUT", path + "/pdf", "", 303},
+		{"DELETE", path + "/pdf", "", 303},
+		{"GET", "/papers/" + paperID + "/pdf/viewer", "other", 403},
+		{"GET", "/papers/" + paperID + "/pdf/extracted/viewer", "other", 403},
+		{"POST", "/papers/" + paperID + "/pdf/extracted", "other", 403},
+		{"GET", "/papers/" + paperID + "/pdf/extracted/viewer/content", "owner", 404},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.user != "" {
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: tc.user}))
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s %s as %q: got %d, want %d", tc.method, tc.path, tc.user, rec.Code, tc.want)
+		}
+	}
 }

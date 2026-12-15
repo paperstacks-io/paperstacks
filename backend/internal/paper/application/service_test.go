@@ -24,7 +24,7 @@ func TestServiceCreateNormalizesAndValidatesPaper(t *testing.T) {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	got, err := service.GetByDOI(context.Background(), "10.1000/example")
+	got, err := service.GetByDOI(context.Background(), "owner", "10.1000/example")
 	if err != nil {
 		t.Fatalf("GetByDOI() error = %v", err)
 	}
@@ -120,7 +120,7 @@ func TestServiceUpdateRejectsMismatchedUUID(t *testing.T) {
 
 	service := NewPaperService(memory.NewRepository(), nil)
 
-	err := service.Update(context.Background(), "a4b065f1-1b88-4f50-a7fe-1177f3489fcf", domain.Paper{
+	err := service.Update(context.Background(), "owner", "a4b065f1-1b88-4f50-a7fe-1177f3489fcf", domain.Paper{
 		UUID:  "a4b065f1-other",
 		DOI:   "10.9999/other",
 		Title: "Updated",

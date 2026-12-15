@@ -6,6 +6,7 @@ import (
 
 	paperapp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paper "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 // PaperWriter persists a changed Crossref work. Implementations must be
@@ -35,15 +36,15 @@ func NewServiceWriter(papers *paperapp.PaperService) *ServiceWriter {
 // (e.g. keywords, publication status, license) as it is. A DOI held by a
 // soft-deleted paper yields paper.ErrPaperAlreadyExists.
 func (w *ServiceWriter) Upsert(ctx context.Context, p paper.Paper) error {
-	existing, err := w.papers.GetByDOI(ctx, p.DOI)
+	existing, err := w.papers.GetByDOI(ctx, userDomain.SystemUserID, p.DOI)
 	if errors.Is(err, paper.ErrPaperNotFound) {
-		_, err := w.papers.Create(ctx, p, systemOwner())
+		_, err := w.papers.Create(ctx, p, userDomain.SystemUser())
 		return err
 	}
 	if err != nil {
 		return err
 	}
-	return w.papers.Update(ctx, existing.UUID, withCrossrefFields(existing, p))
+	return w.papers.Update(ctx, userDomain.SystemUserID, existing.UUID, withCrossrefFields(existing, p))
 }
 
 // withCrossrefFields returns existing with every field toPaper fills

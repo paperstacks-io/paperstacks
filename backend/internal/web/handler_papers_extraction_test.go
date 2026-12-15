@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	paperMemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
@@ -99,7 +100,8 @@ func TestPaperPDFExtractedContentRegeneration(t *testing.T) {
 			}
 			service := paperApp.NewPaperServiceWithExtras(repo, store, extractor)
 			tmpl := template.Must(template.New("papers/partials/pdf-extracted-content").Parse("{{ .Header }}"))
-			req := httptest.NewRequest(http.MethodGet, "/content", nil)
+			req := httptest.NewRequest(http.MethodPost, "/content", nil)
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 			req.SetPathValue("paperUUID", paperUUID)
 			rec := httptest.NewRecorder()
 			handlePaperPDFExtractedContent(tmpl, service).ServeHTTP(rec, req)

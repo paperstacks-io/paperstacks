@@ -66,11 +66,11 @@ CREATE TABLE public.app_user (
 );
 
 COMMENT ON TABLE public.app_user IS
-E'Represents a user identified by the external authentication provider';
+E'Represents an authenticated user or the system account';
 
--- Automated Crossref imports have no authenticated end user.
+-- Shared account for automated tasks without an authenticated user.
 INSERT INTO public.app_user (external_id, email)
-VALUES ('system:crossref', 'crossref@paperstacks.invalid');
+VALUES ('system', 'system@paperstacks.invalid');
 
 CREATE TABLE public.paper (
 	uuid uuid NOT NULL,
@@ -92,7 +92,7 @@ CREATE TABLE public.paper (
 	storage_key_fulltext_tei text,
 	created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
 	updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-	CONSTRAINT paper_doi_uq UNIQUE (doi),
+	CONSTRAINT paper_owner_doi_uq UNIQUE (owner_external_id, doi),
 	CONSTRAINT paper_pk PRIMARY KEY (uuid),
 	CONSTRAINT paper_publication_year_ck CHECK (publication_year IS NULL OR publication_year >= 1),
 	CONSTRAINT paper_publication_month_ck CHECK (publication_month IS NULL OR publication_month BETWEEN 1 AND 12),
@@ -100,8 +100,6 @@ CREATE TABLE public.paper (
 	CONSTRAINT paper_publication_month_year_ck CHECK (publication_month IS NULL OR publication_year IS NOT NULL),
 	CONSTRAINT paper_publication_day_month_ck CHECK (publication_day IS NULL OR publication_month IS NOT NULL)
 );
-
-CREATE INDEX paper_owner_idx ON public.paper (owner_external_id);
 
 COMMENT ON TABLE public.paper IS E'Represents a paper with optional associated files';
 

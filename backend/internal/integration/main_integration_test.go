@@ -37,6 +37,9 @@ type testApplication struct {
 type testSessionService struct{}
 
 func (testSessionService) ResolveSession(_ context.Context, token string) (*commonauth.Session, error) {
+	if token == "demo-token" {
+		return &commonauth.Session{UserID: "dbe3febc-ab91-486c-b51f-38ab0f59a4d9", IsValid: true}, nil
+	}
 	if token == "test-token" {
 		return &commonauth.Session{UserID: "paper-owner", Email: "owner@example.test", IsValid: true}, nil
 	}
@@ -130,7 +133,7 @@ func (a testApplication) doPutRequest(t *testing.T, endpoint string, body any) *
 		t.Fatalf("failed to marshal request body: %v", err)
 	}
 
-	headers := map[string]string{"Content-Type": "application/json"}
+	headers := map[string]string{"Content-Type": "application/json", "Authorization": "Bearer demo-token"}
 	return a.doRequest(t, http.MethodPut, endpoint, bytes.NewBuffer(jsonBody), headers)
 }
 
@@ -138,6 +141,6 @@ func (a testApplication) doPutRequest(t *testing.T, endpoint string, body any) *
 func (a testApplication) doDeleteRequest(t *testing.T, endpoint string) *http.Response {
 	t.Helper()
 
-	headers := map[string]string{"Accept": "application/json"}
+	headers := map[string]string{"Accept": "application/json", "Authorization": "Bearer demo-token"}
 	return a.doRequest(t, http.MethodDelete, endpoint, nil, headers)
 }

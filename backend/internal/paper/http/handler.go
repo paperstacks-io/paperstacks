@@ -101,7 +101,8 @@ func handleGetPaperByDOI(logger *slog.Logger, service *application.PaperService)
 				return
 			}
 
-			p, err := service.GetByDOI(r.Context(), id)
+			session, _ := commonauth.SessionFromContext(r.Context())
+			p, err := service.GetByDOI(r.Context(), session.UserID, id)
 			if err != nil {
 
 				if errors.Is(err, domain.ErrPaperNotFound) {
@@ -133,7 +134,12 @@ func handleDeletePaper(logger *slog.Logger, service *application.PaperService) h
 				return
 			}
 
-			if err := service.Delete(r.Context(), id); err != nil {
+			session, _ := commonauth.SessionFromContext(r.Context())
+			if err := service.Delete(r.Context(), session.UserID, id); err != nil {
+				if errors.Is(err, domain.ErrPaperForbidden) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
 				logger.Error("delete paper", "uuid", id, "error", err)
 				if errors.Is(err, domain.ErrPaperNotFound) {
 					http.Error(w, "paper not found with UUID: "+id, http.StatusNotFound)
@@ -211,7 +217,16 @@ func handleUpdatePaper(logger *slog.Logger, service *application.PaperService) h
 			}
 
 			p := req.toDomain()
-			if err := service.Update(r.Context(), id, p); err != nil {
+			session, _ := commonauth.SessionFromContext(r.Context())
+			if err := service.Update(r.Context(), session.UserID, id, p); err != nil {
+				if errors.Is(err, domain.ErrPaperForbidden) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				if errors.Is(err, domain.ErrPaperAlreadyExists) {
+					http.Error(w, "DOI already in use", http.StatusConflict)
+					return
+				}
 				logger.Error("update paper", "uuid", id, "error", err.Error())
 				if errors.Is(err, domain.ErrPaperNotFound) {
 					http.Error(w, "paper not found", http.StatusNotFound)

@@ -65,7 +65,7 @@ func scanPaper(row pgx.Row) (domain.Paper, error) {
 	return d.domain(), nil
 }
 
-func updatePaper(ctx context.Context, tx pgx.Tx, uuid string, paper domain.Paper) error {
+func updatePaper(ctx context.Context, tx pgx.Tx, userID, uuid string, paper domain.Paper) error {
 	args, err := paperArguments(uuid, paper)
 	if err != nil {
 		return fmt.Errorf("prepare paper update: %w", err)
@@ -83,10 +83,10 @@ func updatePaper(ctx context.Context, tx pgx.Tx, uuid string, paper domain.Paper
 			publication_status_timestamp = $10,
 			abstract = $11,
 			keywords = $12
-		WHERE uuid = $1 AND deleted_at IS NULL`, args...)
+		WHERE uuid = $1 AND owner_external_id = $13 AND deleted_at IS NULL`, append(args, userID)...)
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "paper_doi_uq" {
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "paper_owner_doi_uq" {
 			return fmt.Errorf("update paper: %w: %w", domain.ErrPaperAlreadyExists, err)
 		}
 		return fmt.Errorf("update paper: %w", err)

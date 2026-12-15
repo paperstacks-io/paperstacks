@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor/tei"
@@ -65,7 +66,25 @@ func handlePapersSearch(
 	})
 }
 
-func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Handler {
+func requireViewerOwner(w http.ResponseWriter, r *http.Request, service *paperApp.PaperService) bool {
+	paper, err := service.GetByUUID(r.Context(), r.PathValue("paperUUID"))
+	if errors.Is(err, paperDomain.ErrPaperNotFound) {
+		http.NotFound(w, r)
+		return false
+	}
+	if err != nil {
+		http.Error(w, "Could not load paper.", http.StatusInternalServerError)
+		return false
+	}
+	session, _ := commonauth.SessionFromContext(r.Context())
+	if !paper.IsOwnedBy(session.UserID) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string, service *paperApp.PaperService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paperUUID, err := uuid.Parse(r.PathValue("paperUUID"))
 		if err != nil {
@@ -73,6 +92,9 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 			return
 		}
 
+		if !requireViewerOwner(w, r, service) {
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		data := struct {
 			pageData
@@ -85,10 +107,13 @@ func handlePaperPDFViewer(tmpl *template.Template, hankoAPIURL string) http.Hand
 	})
 }
 
-func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string) http.Handler {
+func handlePaperPDFExtractedViewer(tmpl *template.Template, hankoAPIURL string, service *paperApp.PaperService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paperUUID := r.PathValue("paperUUID")
 
+		if !requireViewerOwner(w, r, service) {
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		data := struct {
 			pageData
@@ -119,19 +144,26 @@ func handlePaperPDFExtractedContent(tmpl *template.Template, paperService *paper
 			return
 		}
 
+		session, _ := commonauth.SessionFromContext(ctx)
+		if r.Method == http.MethodPost && !paper.IsOwnedBy(session.UserID) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		key := paper.StorageKeyFulltextTEI
 		var file *paperDomain.StorageFile
 		if key != "" {
 			file, err = paperService.OpenStorageFile(ctx, key)
 		}
 		if key == "" || errors.Is(err, objectstorage.ErrObjectNotFound) {
-			if paper.StorageKeyPDF == "" {
+			if r.Method != http.MethodPost || paper.StorageKeyPDF == "" {
 				http.NotFound(w, r)
 				return
 			}
-			key, err = paperService.ExtractFulltextTEI(ctx, paperUUID.String())
+			key, err = paperService.ExtractFulltextTEI(ctx, session.UserID, paperUUID.String())
 			if err != nil {
 				switch {
+				case errors.Is(err, paperDomain.ErrPaperForbidden):
+					http.Error(w, "forbidden", http.StatusForbidden)
 				case errors.Is(err, paperApp.ErrPDFExtractionUnavailable):
 					http.Error(w, "PDF extraction is unavailable.", http.StatusServiceUnavailable)
 				case errors.Is(err, paperDomain.ErrPaperNotFound):
@@ -176,7 +208,8 @@ func handlePaperUploadAnnotatedPDF(logger *slog.Logger, paperService *paperApp.P
 			return
 		}
 
-		_, err = paperService.UploadAnnotatedPDF(r.Context(), paperDomain.UploadPDFOptions{
+		session, _ := commonauth.SessionFromContext(r.Context())
+		_, err = paperService.UploadAnnotatedPDF(r.Context(), session.UserID, paperDomain.UploadPDFOptions{
 			PaperUUID: paperUUID.String(),
 			FileName:  "annotated.pdf",
 			File:      http.MaxBytesReader(w, r.Body, paperDomain.PDFMaxFileSize),
@@ -186,6 +219,8 @@ func handlePaperUploadAnnotatedPDF(logger *slog.Logger, paperService *paperApp.P
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, paperDomain.ErrPaperForbidden):
+			http.Error(w, "forbidden", http.StatusForbidden)
 		case errors.Is(err, paperDomain.ErrPaperNotFound):
 			http.Error(w, "paper not found", http.StatusNotFound)
 		case errors.Is(err, paperDomain.ErrFileSizeExceeded), errors.As(err, &sizeErr):

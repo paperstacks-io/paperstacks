@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"slices"
 
 	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
@@ -239,7 +238,7 @@ func handleStackBibLaTeXImport(
 			return
 		}
 
-		result, err := stackService.Import(ctx, stackUUID, candidates.Imported)
+		result, err := stackService.Import(ctx, session.UserID, stackUUID, candidates.Imported)
 
 		warnings := []bibliography.Diagnostic{}
 		for _, created := range result.CreatedPaperAndAdded {
@@ -366,6 +365,11 @@ func handleStackPaperPartial(
 			return
 		}
 
+		session, _ := commonauth.SessionFromContext(ctx)
+		if !paper.IsOwnedBy(session.UserID) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		if err := tmpl.ExecuteTemplate(w, templateName, paperInfoData{
 			Paper:                      paper,
 			StackUUID:                  r.PathValue("stackUUID"),
@@ -580,7 +584,7 @@ func handleStackPaperRemove(
 			return
 		}
 
-		if err := stackService.RemovePaper(ctx, stackUUID, paperUUID); err != nil {
+		if err := stackService.RemovePaper(ctx, session.UserID, stackUUID, paperUUID); err != nil {
 			logger.Error("remove paper from stack", "stackUUID", stackUUID, "paperUUID", paperUUID, "error", err.Error())
 			renderErrorToast(w, tmpl, "Failed to remove paper from stack: "+err.Error())
 			return
@@ -644,7 +648,6 @@ func handlePaperUploadPDF(
 	logger *slog.Logger,
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
-	stackService *stackApp.StackService,
 	pdfExtractorEnabled bool,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -663,22 +666,6 @@ func handlePaperUploadPDF(
 		}
 
 		session, _ := commonauth.SessionFromContext(r.Context())
-
-		stack, err := stackService.GetByUUID(r.Context(), stackUUID)
-		if err != nil {
-			logger.Error("get stack before PDF upload", "stackUUID", stackUUID, "error", err.Error())
-			renderError(http.StatusInternalServerError, "The PDF section could not be loaded. Please try again.")
-			return
-		}
-
-		if stack.Owner.ExternalID != session.UserID {
-			renderError(http.StatusForbidden, "You are not allowed to upload PDFs to this stack.")
-			return
-		}
-		if !slices.ContainsFunc(stack.Papers, func(paper paperDomain.Paper) bool { return paper.UUID == paperUUID }) {
-			renderError(http.StatusNotFound, "The requested paper does not belong to this stack.")
-			return
-		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, paperDomain.PDFMaxFileSize+oneMiB)
 		if err := r.ParseMultipartForm(oneMiB); err != nil {
@@ -702,7 +689,7 @@ func handlePaperUploadPDF(
 		}
 		defer file.Close()
 
-		_, err = paperService.UploadPDF(r.Context(), paperDomain.UploadPDFOptions{
+		_, err = paperService.UploadPDF(r.Context(), session.UserID, paperDomain.UploadPDFOptions{
 			PaperUUID: paperUUID,
 			FileName:  header.Filename,
 			File:      file,
@@ -710,6 +697,8 @@ func handlePaperUploadPDF(
 		})
 		if err != nil {
 			switch {
+			case errors.Is(err, paperDomain.ErrPaperForbidden):
+				renderError(http.StatusForbidden, "Only the paper owner can upload a PDF.")
 			case errors.Is(err, paperDomain.ErrFileSizeExceeded):
 				renderError(http.StatusRequestEntityTooLarge, "Upload a PDF file no larger than 10 MiB.")
 			case errors.Is(err, paperDomain.ErrInvalidFileType):
@@ -740,7 +729,6 @@ func handlePaperDeletePDF(
 	logger *slog.Logger,
 	tmpl *template.Template,
 	paperService *paperApp.PaperService,
-	stackService *stackApp.StackService,
 	annotatedOnly bool,
 	pdfExtractorEnabled bool,
 ) http.Handler {
@@ -759,27 +747,21 @@ func handlePaperDeletePDF(
 
 		session, _ := commonauth.SessionFromContext(r.Context())
 
-		stack, err := stackService.GetByUUID(r.Context(), stackUUID)
-		if err != nil {
-			logger.Error("get stack before PDF removal", "stackUUID", stackUUID, "error", err.Error())
-			renderError(http.StatusInternalServerError, "The stack could not be loaded. Please try again.")
-			return
-		}
-		if stack.Owner.ExternalID != session.UserID {
-			renderError(http.StatusForbidden, "You are not allowed to remove PDFs from this stack.")
-			return
-		}
-		if !slices.ContainsFunc(stack.Papers, func(paper paperDomain.Paper) bool { return paper.UUID == paperUUID }) {
-			renderError(http.StatusNotFound, "The requested paper does not belong to this stack.")
-			return
-		}
-
+		var err error
 		if annotatedOnly {
-			err = paperService.DeleteAnnotatedPDF(r.Context(), paperUUID)
+			err = paperService.DeleteAnnotatedPDF(r.Context(), session.UserID, paperUUID)
 		} else {
-			err = paperService.DeletePDF(r.Context(), paperUUID)
+			err = paperService.DeletePDF(r.Context(), session.UserID, paperUUID)
 		}
 		if err != nil {
+			if errors.Is(err, paperDomain.ErrPaperForbidden) {
+				renderError(http.StatusForbidden, "Only the paper owner can remove a PDF.")
+				return
+			}
+			if errors.Is(err, paperDomain.ErrPaperNotFound) {
+				renderError(http.StatusNotFound, "The requested paper could not be found.")
+				return
+			}
 			logger.Error("delete paper PDF", "paperUUID", paperUUID, "error", err.Error())
 			renderError(http.StatusInternalServerError, "The PDF could not be removed. Please try again.")
 			return

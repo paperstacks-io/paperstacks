@@ -161,8 +161,8 @@ func TestUserServiceListReturnsUsers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v, want nil", err)
 	}
-	if len(users) != 2 {
-		t.Fatalf("List() returned %d users, want 2", len(users))
+	if len(users) != 3 || users[0] != domain.SystemUser() {
+		t.Fatalf("List() = %v, want the system account and two users", users)
 	}
 }
 

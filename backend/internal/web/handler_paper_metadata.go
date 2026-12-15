@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	doiDomain "github.com/paperstacks.io/paperstacks/internal/doi/domain"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
-	stackApp "github.com/paperstacks.io/paperstacks/internal/stack/application"
 )
 
-func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template, paperService *paperApp.PaperService, stackService *stackApp.StackService) http.Handler {
+func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template, paperService *paperApp.PaperService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail := func(status int, message string) {
 			if err := renderErrorToastStatus(w, tmpl, status, message); err != nil {
@@ -29,10 +29,19 @@ func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template
 		stackUUID := r.PathValue("stackUUID")
 		paperBeforeChange, err := paperService.GetByUUID(ctx, r.PathValue("paperUUID"))
 		if err != nil {
-			fail(http.StatusBadRequest, "Unable to get paper before update")
+			if errors.Is(err, paperDomain.ErrPaperNotFound) {
+				fail(http.StatusNotFound, "Paper not found.")
+				return
+			}
+			fail(http.StatusInternalServerError, "Unable to get paper before update")
 			return
 		}
 
+		session, _ := commonauth.SessionFromContext(ctx)
+		if !paperBeforeChange.IsOwnedBy(session.UserID) {
+			fail(http.StatusForbidden, "Only the owner can edit this paper.")
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, oneMiB)
 		if err := r.ParseForm(); err != nil {
 			fail(http.StatusBadRequest, "The paper metadata form could not be read.")
@@ -43,12 +52,14 @@ func handleStackPaperMetadataSubmit(logger *slog.Logger, tmpl *template.Template
 			fail(http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		switch err := paperService.Update(ctx, paperBeforeChange.UUID, paper); {
+		switch err := paperService.Update(ctx, session.UserID, paperBeforeChange.UUID, paper); {
 		case err == nil:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			if err := tmpl.ExecuteTemplate(w, "stacks/partials/paper-metadata", paperInfoData{Paper: paper, StackUUID: stackUUID}); err != nil {
 				logger.Error("render saved paper metadata", "error", err)
 			}
+		case errors.Is(err, paperDomain.ErrPaperForbidden):
+			fail(http.StatusForbidden, "Only the owner can edit this paper.")
 		case errors.Is(err, paperDomain.ErrPaperAlreadyExists):
 			fail(http.StatusConflict, "Another paper already uses this DOI.")
 		case errors.Is(err, paperDomain.ErrPaperNotFound):

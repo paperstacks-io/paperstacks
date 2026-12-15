@@ -48,8 +48,8 @@ func (s *PaperService) GetByUUID(ctx context.Context, uuid string) (domain.Paper
 	return s.repo.GetByUUID(ctx, strings.TrimSpace(uuid))
 }
 
-func (s *PaperService) GetByDOI(ctx context.Context, doi string) (domain.Paper, error) {
-	return s.repo.GetByDOI(ctx, strings.TrimSpace(doi))
+func (s *PaperService) GetByDOI(ctx context.Context, userID string, doi string) (domain.Paper, error) {
+	return s.repo.GetByDOI(ctx, userID, strings.TrimSpace(doi))
 }
 
 func (s *PaperService) Create(ctx context.Context, paper domain.Paper, owner userDomain.User) (domain.Paper, error) {
@@ -57,6 +57,7 @@ func (s *PaperService) Create(ctx context.Context, paper domain.Paper, owner use
 		return domain.Paper{}, domain.ErrInvalidPaper
 	}
 	paper.Owner = owner
+	paper.StorageKeyPDF, paper.StorageKeyAnnotatedPDF, paper.StorageKeyFulltextTEI = "", "", ""
 	paper.UUID = uuid.New().String()
 	paper = paper.Normalize()
 	if err := paper.Validate(); err != nil {
@@ -66,23 +67,43 @@ func (s *PaperService) Create(ctx context.Context, paper domain.Paper, owner use
 	return s.repo.Save(ctx, paper)
 }
 
-func (s *PaperService) Update(ctx context.Context, uuid string, paper domain.Paper) error {
+func (s *PaperService) getOwnedPaper(ctx context.Context, userID, uuid string) (domain.Paper, error) {
+	paper, err := s.GetByUUID(ctx, uuid)
+	if err != nil {
+		return domain.Paper{}, err
+	}
+	if !paper.IsOwnedBy(userID) {
+		return domain.Paper{}, domain.ErrPaperForbidden
+	}
+	return paper, nil
+}
+
+func (s *PaperService) Update(ctx context.Context, userID string, uuid string, paper domain.Paper) error {
 	uuid = strings.TrimSpace(uuid)
-	paper = paper.Normalize()
 
 	if paper.UUID != uuid {
 		return domain.ErrUUIDMismatch
 	}
+	current, err := s.getOwnedPaper(ctx, userID, uuid)
+	if err != nil {
+		return err
+	}
+	paper.Owner = current.Owner
+	paper = paper.Normalize()
 
 	if err := paper.Validate(); err != nil {
 		return err
 	}
 
-	return s.repo.Update(ctx, uuid, paper)
+	return s.repo.Update(ctx, userID, uuid, paper)
 }
 
-func (s *PaperService) Delete(ctx context.Context, uuid string) error {
-	return s.repo.Delete(ctx, strings.TrimSpace(uuid))
+func (s *PaperService) Delete(ctx context.Context, userID string, uuid string) error {
+	paper, err := s.getOwnedPaper(ctx, userID, uuid)
+	if err != nil {
+		return err
+	}
+	return s.repo.Delete(ctx, userID, paper.UUID)
 }
 
 func (s *PaperService) Search(ctx context.Context, opts domain.SearchOptions) (domain.SearchResult, error) {

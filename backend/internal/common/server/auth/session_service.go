@@ -66,6 +66,9 @@ func (s *HankoSessionService) ResolveSession(ctx context.Context, token string) 
 		return nil, err
 	}
 
+	if strings.TrimSpace(session.UserID) == domain.SystemUserID {
+		return nil, errors.New("reserved system identity")
+	}
 	s.mu.Lock()
 	s.cache[token] = session
 	s.mu.Unlock()

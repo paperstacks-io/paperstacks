@@ -20,7 +20,7 @@ type teiDetachFailingRepository struct {
 	err error
 }
 
-func (r teiDetachFailingRepository) DetachFulltextTEI(context.Context, string) error {
+func (r teiDetachFailingRepository) DetachFulltextTEI(context.Context, string, string) error {
 	return r.err
 }
 
@@ -65,7 +65,7 @@ func TestDeleteFulltextTEI(t *testing.T) {
 				repository = teiDetachFailingRepository{Repository: repo, err: tt.detachErr}
 			}
 			service := NewPaperService(repository, mockObjectStorage{objects: objects, err: tt.storageErr})
-			if err := service.DeleteFulltextTEI(ctx, " "+paperUUID+" "); !errors.Is(err, tt.wantErr) {
+			if err := service.DeleteFulltextTEI(ctx, "owner", " "+paperUUID+" "); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("DeleteFulltextTEI error = %v, want %v", err, tt.wantErr)
 			}
 			_, exists := objects[teiKey]
@@ -113,7 +113,7 @@ func TestExtractFulltextTEIUnavailable(t *testing.T) {
 			if tt.service.CanExtractPDF() {
 				t.Fatal("PDF extraction reported available")
 			}
-			key, err := tt.service.ExtractFulltextTEI(t.Context(), "paper")
+			key, err := tt.service.ExtractFulltextTEI(t.Context(), "owner", "paper")
 			if key != "" || !errors.Is(err, ErrPDFExtractionUnavailable) {
 				t.Fatalf("ExtractFulltextTEI() = %q, %v; want empty key and ErrPDFExtractionUnavailable", key, err)
 			}
@@ -170,7 +170,7 @@ func TestExtractFulltextTEI(t *testing.T) {
 			if !service.CanExtractPDF() {
 				t.Fatal("PDF extraction reported unavailable with both dependencies configured")
 			}
-			key, err := service.ExtractFulltextTEI(ctx, " "+paperUUID+" ")
+			key, err := service.ExtractFulltextTEI(ctx, "owner", " "+paperUUID+" ")
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ExtractFulltextTEI error = %v, want %v", err, tt.wantErr)
 			}

@@ -19,11 +19,6 @@ import (
 	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
-// systemOwner matches the account seeded by the database initialization script.
-func systemOwner() userDomain.User {
-	return userDomain.User{ExternalID: "system:crossref", Email: "crossref@paperstacks.invalid"}
-}
-
 // Config holds the parameters needed to run a Crossref dump import.
 type Config struct {
 	// Dir is the directory containing *.jsonl[.gz] dump files.
@@ -158,7 +153,7 @@ func (s *runStats) importFile(path string) (records, errs int, err error) {
 				slog.String("error", problems),
 			)
 			s.writeLogEntry(path, rec.LineNumber, rec.Paper.DOI, problems)
-		} else if _, err := s.im.paperService.Create(s.ctx, p, systemOwner()); err != nil {
+		} else if _, err := s.im.paperService.Create(s.ctx, p, userDomain.SystemUser()); err != nil {
 			errs++
 			s.errors++
 			s.im.log.Warn("create paper",

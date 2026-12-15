@@ -5,14 +5,17 @@ import (
 	"testing"
 	"time"
 
+	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	"github.com/paperstacks.io/paperstacks/internal/paper/bibliography"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	paperMemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	"github.com/paperstacks.io/paperstacks/internal/stack/domain"
 	"github.com/paperstacks.io/paperstacks/internal/stack/repository/memory"
 	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 const (
+	demoOwner         = "dbe3febc-ab91-486c-b51f-38ab0f59a4d9"
 	existingPaperUUID = "36583bb4-8cdc-554e-bcf5-f67b60d0b290"
 	existingPaperDOI  = "10.1000/existing"
 	createdPaperUUID  = "11111111-1111-4111-8111-111111111111"
@@ -30,9 +33,9 @@ func (f fakePaperGetter) GetByUUID(ctx context.Context, uuid string) (paperDomai
 
 	return paper, nil
 }
-func (f fakePaperGetter) GetByDOI(_ context.Context, doi string) (paperDomain.Paper, error) {
+func (f fakePaperGetter) GetByDOI(_ context.Context, userID, doi string) (paperDomain.Paper, error) {
 	for _, paper := range f.papers {
-		if paper.DOI == doi {
+		if paper.DOI == doi && paper.IsOwnedBy(userID) {
 			return paper, nil
 		}
 	}
@@ -50,7 +53,7 @@ func newTestStackService() *StackService {
 	return NewStackService(memory.NewRepository(nil), fakePaperGetter{
 		papers: map[string]paperDomain.Paper{
 			existingPaperUUID: {
-				Owner: userDomain.User{ExternalID: "other"},
+				Owner: userDomain.User{ExternalID: demoOwner},
 				UUID:  existingPaperUUID,
 				DOI:   existingPaperDOI,
 				Title: "Existing Paper",
@@ -289,7 +292,7 @@ func TestServiceAddPaperAddsPaperToStack(t *testing.T) {
 	}
 	initialPaperCount := len(initialStack.Papers)
 
-	err = service.AddPaper(context.Background(), "9e1a819a-24ab-47b6-be29-92b49325e4c2", existingPaperUUID)
+	err = service.AddPaper(context.Background(), demoOwner, "9e1a819a-24ab-47b6-be29-92b49325e4c2", existingPaperUUID)
 	if err != nil {
 		t.Fatalf("AddPaper() error = %v", err)
 	}
@@ -324,7 +327,7 @@ func TestServiceAddPaperReturnsErrorForUnknownPaper(t *testing.T) {
 	}
 	initialPaperCount := len(initialStack.Papers)
 
-	err = service.AddPaper(context.Background(), "9e1a819a-24ab-47b6-be29-92b49325e4c2", "unknown-paper")
+	err = service.AddPaper(context.Background(), demoOwner, "9e1a819a-24ab-47b6-be29-92b49325e4c2", "unknown-paper")
 	if err != paperDomain.ErrPaperNotFound {
 		t.Fatalf("AddPaper() error = %v, want %v", err, paperDomain.ErrPaperNotFound)
 	}
@@ -343,7 +346,7 @@ func TestServiceImportUsesExistingAndCreatesMissingPapers(t *testing.T) {
 	t.Parallel()
 
 	service := newTestStackService()
-	stack := domain.NewStack("Imported Papers", userDomain.User{ExternalID: "user"})
+	stack := domain.NewStack("Imported Papers", userDomain.User{ExternalID: demoOwner})
 	if err := service.Create(context.Background(), *stack); err != nil {
 		t.Fatal(err)
 	}
@@ -361,21 +364,21 @@ func TestServiceImportUsesExistingAndCreatesMissingPapers(t *testing.T) {
 		{Paper: newPaper},
 	}
 
-	result, err := service.Import(context.Background(), stack.UUID, candidates)
+	result, err := service.Import(context.Background(), stack.Owner.ExternalID, stack.UUID, candidates)
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
 	if len(result.AlreadyInStack) != 1 || result.AlreadyInStack[0].UUID != createdPaperUUID {
 		t.Errorf("AlreadyInStack = %v, want created paper", result.AlreadyInStack)
 	}
-	if len(result.ExistingPaperAdded) != 1 || result.ExistingPaperAdded[0].UUID != existingPaperUUID || result.ExistingPaperAdded[0].Owner.ExternalID != "other" {
+	if len(result.ExistingPaperAdded) != 1 || result.ExistingPaperAdded[0].UUID != existingPaperUUID || result.ExistingPaperAdded[0].Owner.ExternalID != demoOwner {
 		t.Errorf("ExistingPaperAdded = %v, want existing paper", result.ExistingPaperAdded)
 	}
 	if len(result.CreatedPaperAndAdded) != 1 || result.CreatedPaperAndAdded[0].UUID != createdPaperUUID || result.CreatedPaperAndAdded[0].Owner != stack.Owner {
 		t.Errorf("CreatedPaperAndAdded = %v, want created paper", result.CreatedPaperAndAdded)
 	}
 
-	result, err = service.Import(context.Background(), stack.UUID, candidates)
+	result, err = service.Import(context.Background(), stack.Owner.ExternalID, stack.UUID, candidates)
 	if err != nil {
 		t.Fatalf("second Import() error = %v", err)
 	}
@@ -412,13 +415,13 @@ func TestServiceRemovePaperRemovesPaperFromStack(t *testing.T) {
 	}
 	initialPaperCount := len(initialStack.Papers)
 
-	err = service.AddPaper(context.Background(), "9e1a819a-24ab-47b6-be29-92b49325e4c2", existingPaperUUID)
+	err = service.AddPaper(context.Background(), demoOwner, "9e1a819a-24ab-47b6-be29-92b49325e4c2", existingPaperUUID)
 	if err != nil {
 		t.Fatalf("AddPaper() error = %v", err)
 	}
 
 	err = service.RemovePaper(
-		context.Background(),
+		context.Background(), demoOwner,
 		" 9e1a819a-24ab-47b6-be29-92b49325e4c2 ",
 		" 36583bb4-8cdc-554e-bcf5-f67b60d0b290 ",
 	)
@@ -433,5 +436,41 @@ func TestServiceRemovePaperRemovesPaperFromStack(t *testing.T) {
 
 	if len(stack.Papers) != initialPaperCount {
 		t.Fatalf("Stack has %d papers, want %d", len(stack.Papers), initialPaperCount)
+	}
+}
+
+func TestImportScopesDOIToStackOwner(t *testing.T) {
+	ctx := t.Context()
+	papers := paperApp.NewPaperService(paperMemory.NewRepository(), nil)
+	service := NewStackService(memory.NewRepository(papers), papers)
+	entries := []bibliography.PaperEntry{{Paper: paperDomain.Paper{DOI: "10.1234/independent", Title: "Test paper", Type: paperDomain.PublicationTypeJournalArticle}}}
+	createStack := func(userID, name string) string {
+		t.Helper()
+		stack, err := service.CreateByName(ctx, name, userDomain.User{ExternalID: userID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stack.UUID
+	}
+	a := createStack("alice", "First")
+	b := createStack("bob", "Second")
+	first, err := service.Import(ctx, "alice", a, entries)
+	if err != nil || len(first.CreatedPaperAndAdded) != 1 {
+		t.Fatalf("first import: %+v %v", first, err)
+	}
+	original := first.CreatedPaperAndAdded[0]
+	if _, err := service.Import(ctx, "bob", a, entries); err != paperDomain.ErrPaperForbidden {
+		t.Fatalf("foreign stack import: %v", err)
+	}
+	if err := service.AddPaper(ctx, "bob", b, original.UUID); err != paperDomain.ErrPaperForbidden {
+		t.Fatalf("foreign paper: %v", err)
+	}
+	second, err := service.Import(ctx, "bob", b, entries)
+	if err != nil || len(second.CreatedPaperAndAdded) != 1 || second.CreatedPaperAndAdded[0].UUID == original.UUID || !second.CreatedPaperAndAdded[0].IsOwnedBy("bob") {
+		t.Fatalf("second import: %+v %v", second, err)
+	}
+	third, err := service.Import(ctx, "alice", createStack("alice", "Third"), entries)
+	if err != nil || len(third.ExistingPaperAdded) != 1 || third.ExistingPaperAdded[0].UUID != original.UUID {
+		t.Fatalf("repeat import: %+v %v", third, err)
 	}
 }

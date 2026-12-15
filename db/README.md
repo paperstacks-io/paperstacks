@@ -33,10 +33,18 @@ If `DATABASE_URL` is unset, the server uses in-memory repositories.
 
 Each paper has one required `owner_external_id` referencing `app_user.external_id`.
 Direct creation uses the signed-in user. Stack imports assign new papers to the
-stack owner. The crawler and Crossref sync use the seeded `system:crossref` user.
-DOIs remain globally unique. Reusing an existing paper in another stack or
-updating its metadata preserves its owner. Owner ID changes cascade, and an
-owner cannot be deleted while referenced, including by soft-deleted papers.
+stack owner. Automated tasks, including the crawler and Crossref sync, use
+the seeded `system` account via `userDomain.SystemUser()`.
+DOIs are unique per owner, including soft-deleted papers until cleanup. Each
+user imports an independent copy. Stack membership requires the same owner
+on both records. Crossref sync updates only system-owned copies. Owner ID changes
+cascade, and an owner cannot be deleted while referenced, including by
+soft-deleted papers.
+
+The API looks up a DOI within the signed-in user's papers. Search and lookup
+by UUID remain public. Only the owner can change metadata, delete a paper,
+manage attachments or generate extracted text. Signed-in users can still
+read existing files. The system account cannot sign in.
 
 ## Paper and stack record metadata
 

@@ -119,6 +119,7 @@ func TestRepositoryListReturnsAllUsers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v, want nil", err)
 	}
+	users = append([]domain.User{domain.SystemUser()}, users...)
 	if len(res) != len(users) {
 		t.Fatalf("List() returned %d users, want %d", len(res), len(users))
 	}
@@ -142,7 +143,7 @@ func TestRepositoryListReturnsCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v, want nil", err)
 	}
-	res[0].Email = "modified@example.com"
+	res[1].Email = "modified@example.com"
 
 	stored, err := repo.GetByExternalID(context.Background(), "external-1")
 	if err != nil {

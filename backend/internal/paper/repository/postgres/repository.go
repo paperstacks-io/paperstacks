@@ -62,8 +62,8 @@ func (r *Repository) GetByUUIDs(ctx context.Context, uuids []string) ([]domain.P
 	return papers, nil
 }
 
-func (r *Repository) GetByDOI(ctx context.Context, doi string) (domain.Paper, error) {
-	paper, err := scanPaper(r.db.QueryRow(ctx, selectPapers+` WHERE doi = $1 AND deleted_at IS NULL`, doi))
+func (r *Repository) GetByDOI(ctx context.Context, userID string, doi string) (domain.Paper, error) {
+	paper, err := scanPaper(r.db.QueryRow(ctx, selectPapers+` WHERE doi = $1 AND owner_external_id = $2 AND deleted_at IS NULL`, doi, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Paper{}, domain.ErrPaperNotFound
 	}
@@ -185,7 +185,7 @@ func (r *Repository) Save(ctx context.Context, paper domain.Paper) (domain.Paper
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			switch pgErr.ConstraintName {
-			case "paper_pk", "paper_doi_uq":
+			case "paper_pk", "paper_owner_doi_uq":
 				return domain.Paper{}, fmt.Errorf("save paper: %w: %w", domain.ErrPaperAlreadyExists, err)
 			}
 		}
@@ -201,7 +201,7 @@ func (r *Repository) Save(ctx context.Context, paper domain.Paper) (domain.Paper
 	return paper, nil
 }
 
-func (r *Repository) Update(ctx context.Context, uuid string, paper domain.Paper) error {
+func (r *Repository) Update(ctx context.Context, userID string, uuid string, paper domain.Paper) error {
 	if paper.UUID != "" && paper.UUID != uuid {
 		return domain.ErrUUIDMismatch
 	}
@@ -214,7 +214,7 @@ func (r *Repository) Update(ctx context.Context, uuid string, paper domain.Paper
 	}
 	defer tx.Rollback(context.Background())
 
-	if err := updatePaper(ctx, tx, uuid, paper); err != nil {
+	if err := updatePaper(ctx, tx, userID, uuid, paper); err != nil {
 		return err
 	}
 
@@ -231,8 +231,8 @@ func (r *Repository) Update(ctx context.Context, uuid string, paper domain.Paper
 	return nil
 }
 
-func (r *Repository) AttachPDF(ctx context.Context, uuid string, storageKey string) error {
-	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_pdf = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, storageKey)
+func (r *Repository) AttachPDF(ctx context.Context, userID string, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_pdf = $2 WHERE uuid = $1 AND owner_external_id = $3 AND deleted_at IS NULL`, uuid, storageKey, userID)
 	if err != nil {
 		return fmt.Errorf("update paper attach PDF storage key: %w", err)
 	}
@@ -243,8 +243,8 @@ func (r *Repository) AttachPDF(ctx context.Context, uuid string, storageKey stri
 	return nil
 }
 
-func (r *Repository) AttachAnnotatedPDF(ctx context.Context, uuid string, storageKey string) error {
-	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_annotated_pdf = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, nullString(storageKey))
+func (r *Repository) AttachAnnotatedPDF(ctx context.Context, userID string, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_annotated_pdf = $2 WHERE uuid = $1 AND owner_external_id = $3 AND deleted_at IS NULL`, uuid, nullString(storageKey), userID)
 	if err != nil {
 		return fmt.Errorf("update paper attach annotated PDF storage key: %w", err)
 	}
@@ -254,8 +254,8 @@ func (r *Repository) AttachAnnotatedPDF(ctx context.Context, uuid string, storag
 	return nil
 }
 
-func (r *Repository) AttachFulltextTEI(ctx context.Context, uuid string, storageKey string) error {
-	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_fulltext_tei = $2 WHERE uuid = $1 AND deleted_at IS NULL`, uuid, nullString(storageKey))
+func (r *Repository) AttachFulltextTEI(ctx context.Context, userID string, uuid string, storageKey string) error {
+	result, err := r.db.Exec(ctx, `UPDATE public.paper SET storage_key_fulltext_tei = $2 WHERE uuid = $1 AND owner_external_id = $3 AND deleted_at IS NULL`, uuid, nullString(storageKey), userID)
 	if err != nil {
 		return fmt.Errorf("update paper attach fulltext TEI storage key: %w", err)
 	}
@@ -265,24 +265,24 @@ func (r *Repository) AttachFulltextTEI(ctx context.Context, uuid string, storage
 	return nil
 }
 
-func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
-	return r.AttachPDF(ctx, uuid, "")
+func (r *Repository) DetachPDF(ctx context.Context, userID string, uuid string) error {
+	return r.AttachPDF(ctx, userID, uuid, "")
 }
 
-func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
-	return r.AttachAnnotatedPDF(ctx, uuid, "")
+func (r *Repository) DetachAnnotatedPDF(ctx context.Context, userID string, uuid string) error {
+	return r.AttachAnnotatedPDF(ctx, userID, uuid, "")
 }
 
-func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
-	return r.AttachFulltextTEI(ctx, uuid, "")
+func (r *Repository) DetachFulltextTEI(ctx context.Context, userID string, uuid string) error {
+	return r.AttachFulltextTEI(ctx, userID, uuid, "")
 }
 
 // Delete marks an active paper as deleted; the database retention job purges it later.
-func (r *Repository) Delete(ctx context.Context, uuid string) error {
+func (r *Repository) Delete(ctx context.Context, userID string, uuid string) error {
 	result, err := r.db.Exec(ctx, `
 		UPDATE public.paper
 		SET deleted_at = statement_timestamp()
-		WHERE uuid = $1 AND deleted_at IS NULL`, uuid)
+		WHERE uuid = $1 AND owner_external_id = $2 AND deleted_at IS NULL`, uuid, userID)
 	if err != nil {
 		return fmt.Errorf("soft delete paper: %w", err)
 	}
