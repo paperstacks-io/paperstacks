@@ -86,8 +86,6 @@ CREATE TABLE public.paper (
 	storage_key_fulltext_tei text,
 	created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
 	updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-	created_by text REFERENCES public.app_user (external_id) ON DELETE SET NULL ON UPDATE CASCADE,
-	updated_by text REFERENCES public.app_user (external_id) ON DELETE SET NULL ON UPDATE CASCADE,
 	CONSTRAINT paper_doi_uq UNIQUE (doi),
 	CONSTRAINT paper_pk PRIMARY KEY (uuid),
 	CONSTRAINT paper_publication_year_ck CHECK (publication_year IS NULL OR publication_year >= 1),
@@ -106,8 +104,6 @@ CREATE TABLE public.stack (
 	is_public boolean NOT NULL DEFAULT false,
 	created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
 	updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-	created_by text REFERENCES public.app_user (external_id) ON DELETE SET NULL ON UPDATE CASCADE,
-	updated_by text REFERENCES public.app_user (external_id) ON DELETE SET NULL ON UPDATE CASCADE,
 	CONSTRAINT stack_pk PRIMARY KEY (uuid)
 );
 
@@ -214,17 +210,8 @@ ON DELETE CASCADE ON UPDATE CASCADE;
 
 COMMENT ON COLUMN public.paper.created_at IS 'Database record creation instant; unrelated to publication time.';
 COMMENT ON COLUMN public.paper.updated_at IS 'Start of the latest SQL statement updating this row.';
-COMMENT ON COLUMN public.paper.created_by IS 'Creating app_user external ID; NULL for unknown/system actors or deleted users.';
-COMMENT ON COLUMN public.paper.updated_by IS 'Last editing app_user external ID, supplied on each write; NULL for unknown/system actors or deleted users.';
 COMMENT ON COLUMN public.stack.created_at IS 'Database record creation instant.';
 COMMENT ON COLUMN public.stack.updated_at IS 'Start of the latest SQL statement updating this row.';
-COMMENT ON COLUMN public.stack.created_by IS 'Creating app_user external ID; independent of current stack ownership.';
-COMMENT ON COLUMN public.stack.updated_by IS 'Last editing app_user external ID, supplied on each write; NULL for unknown/system actors or deleted users.';
-
-CREATE INDEX paper_created_by_idx ON public.paper (created_by);
-CREATE INDEX paper_updated_by_idx ON public.paper (updated_by);
-CREATE INDEX stack_created_by_idx ON public.stack (created_by);
-CREATE INDEX stack_updated_by_idx ON public.stack (updated_by);
 
 CREATE FUNCTION public.set_record_updated_at()
 RETURNS trigger
