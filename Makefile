@@ -4,8 +4,7 @@ SECRETS_DIR := secrets
 SECRETS_FILES := \
 	db_app_ro_password.txt \
 	db_app_rw_password.txt \
-	db_super_password.txt \
-	db_backup_password.txt
+	db_super_password.txt
 
 secrets: ## Create secret credential files if they don't exist
 	@mkdir -p $(SECRETS_DIR)
@@ -29,17 +28,14 @@ COMPOSE_CMD := $(shell \
 	fi \
 )
 
-BACKUP_DIR ?= ./backups
-.PHONY: db-backup-full db-backup-incremental
-db-backup-full: ## Create a versioned full PostgreSQL backup in a host directory
-db-backup-incremental: ## Back up changes since the latest successful backup
+export BACKUP_DIR ?= ./backups
+export BACKUP
+.PHONY: db-backup db-restore
+db-backup: ## Dump Paperstacks to BACKUP_DIR and retain 14 days
+	@sh db/backup.sh $(COMPOSE_CMD) -f ./deploy/compose.yaml
 
-db-backup-full db-backup-incremental:
-	BACKUP_MODE=$(patsubst db-backup-%,%,$@); \
-	$(COMPOSE_CMD) -f ./deploy/compose.yaml run --rm --no-deps -T --entrypoint /bin/sh \
-		-v "$(abspath $(BACKUP_DIR)):/backups" \
-		-v "./db/backup.sh:/backup.sh:ro" \
-		db /backup.sh $$BACKUP_MODE
+db-restore: ## Replace Paperstacks data from BACKUP=/path/to/archive.dump
+	@sh db/restore.sh $(COMPOSE_CMD) -f ./deploy/compose.yaml
 
 .PHONY: help
 help:

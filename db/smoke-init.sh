@@ -19,8 +19,10 @@ on_exit() {
   if [ "$compose_started" = true ]; then
     "${compose_cmd[@]}" "${compose_args[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
+  rm -rf "$backup_dir"
   exit "$status"
 }
+backup_dir="$(mktemp -d)"
 trap on_exit EXIT
 
 select_compose_command() {
@@ -35,7 +37,7 @@ select_compose_command() {
 }
 
 wait_for_postgres() {
-  for _ in {1..60}; do
+  for _ in {1..180}; do
     if "${compose_cmd[@]}" "${compose_args[@]}" exec -T db pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then
       return 0
     fi
@@ -154,6 +156,35 @@ if psql_as app_ro "$app_ro_password" paperstacks -c \
   echo "app_ro unexpectedly has INSERT privileges" >&2
   exit 1
 fi
+
+# Exercise both host commands against only this disposable Compose project.
+run_backup_target() {
+  make -C "$script_dir/.." COMPOSE_PROJECT_NAME="$compose_project" \
+    COMPOSE_CMD="${compose_cmd[*]}" BACKUP_DIR="$backup_dir" "$@"
+}
+expired_archive="$backup_dir/paperstacks-2000-01-01-000000Z.dump"
+touch -t 200001010000 "$expired_archive"
+run_backup_target db-backup
+if [ -e "$expired_archive" ]; then
+  echo "Backup retention failed to remove $expired_archive" >&2
+  exit 1
+fi
+archives=("$backup_dir"/*.dump)
+test "${#archives[@]}" -eq 1
+archive="${archives[0]}"
+psql_as app_rw "$app_rw_password" paperstacks -c \
+  "UPDATE public.affiliation SET name = 'Changed after dump';"
+# Lose the end of the data stream after the archive catalog.
+head -c "$(( $(wc -c < "$archive") - 100 ))" "$archive" > "$backup_dir/truncated"
+if run_backup_target db-restore BACKUP="$backup_dir/truncated" 2>"$backup_dir/error"; then
+  echo "Restore unexpectedly accepted a truncated dump" >&2
+  exit 1
+fi
+test "$(psql_as app_ro "$app_ro_password" paperstacks -Atc \
+  "SELECT count(*) FROM public.affiliation WHERE name = 'Changed after dump'")" = 1
+run_backup_target db-restore BACKUP="$archive"
+test "$(psql_as app_ro "$app_ro_password" paperstacks -Atc \
+  "SELECT count(*) FROM public.affiliation WHERE name = 'Smoke Test Lab Updated'")" = 1
 
 psql_as app_rw "$app_rw_password" paperstacks -c \
   "DELETE FROM public.affiliation WHERE name = 'Smoke Test Lab Updated';"
