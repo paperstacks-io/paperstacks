@@ -15,14 +15,14 @@ COPY go.sum .
 COPY cmd/ cmd/
 COPY internal/ internal/
 
-RUN make build-server
+RUN make build
 
 # Runtime stage
 FROM alpine:latest
 
 WORKDIR /app
 
-COPY --from=build /app/server .
+COPY --from=build /app/server /app/cleanup ./
 
 EXPOSE 8080
 ENV HOST 0.0.0.0

@@ -15,7 +15,7 @@ deps: ## Install all Go dependencies
 .PHONY: clean
 clean: ## Clean up all build artifacts
 	$(GOCMD) clean
-	rm -f $(BINARY_DIR)/server $(BINARY_DIR)/server.exe
+	rm -f $(BINARY_DIR)/server $(BINARY_DIR)/server.exe $(BINARY_DIR)/cleanup $(BINARY_DIR)/cleanup.exe
 
 .PHONY: test
 test: ## Run all unit tests
@@ -26,7 +26,12 @@ test-integration: ## Run all integration tests
 	$(GOCMD) test $(INTEGRATION_PACKAGE) -coverprofile=coverage.out
 
 .PHONY: build
-build: build-server ## Build all
+build: build-server build-cleanup ## Build all
+
+.PHONY: build-cleanup
+build-cleanup: ## Build the one-shot cleanup command
+	mkdir -p $(BINARY_DIR)
+	$(GOCMD) build -o $(BINARY_DIR)/cleanup ./cmd/cleanup/
 
 .PHONY: build-server
 build-server: ## Build server application

@@ -73,7 +73,9 @@ psql_as() {
 }
 
 select_compose_command
-compose_args=(--project-name "$compose_project" --file "$compose_file")
+# Expose only this disposable database on a random loopback port.
+printf 'services:\n  db:\n    ports: ["127.0.0.1::5432"]\n' >"$backup_dir/ports.yaml"
+compose_args=(--project-name "$compose_project" --file "$compose_file" --file "$backup_dir/ports.yaml")
 
 make -s -C "$script_dir/.." secrets
 super_password="$(<"$secrets_dir/db_super_password.txt")"
@@ -195,5 +197,12 @@ for sql_test in "$script_dir"/test/*_test.sql; do
   echo "Running SQL test: $(basename "$sql_test")"
   psql_as postgres "$super_password" paperstacks -f - <"$sql_test"
 done
+
+address="$("${compose_cmd[@]}" "${compose_args[@]}" port db 5432)"
+(
+  cd "$script_dir/../backend"
+  CLEANUP_TEST_DATABASE_URL="postgres://app_rw@$address/paperstacks?sslmode=disable" \
+    PGPASSWORD="$app_rw_password" go test -count=1 ./cmd/cleanup
+)
 
 echo "DB init smoke test passed"

@@ -20,8 +20,8 @@ support for disaster recovery. The archive itself is unencrypted.
 
 The script runs pg_dump as app_ro over the container's local socket. It dumps
 the public schema, including application data, sequences, functions, ownership
-and grants. Initialization supplies the database, roles, pg_cron extension
-and cleanup schedule. Keep the matching deployment configuration and secrets
+and grants. Initialization supplies the database and roles.
+Schedule [cleanup](cleanup.md) separately. Keep the matching deployment configuration and secrets
 separately. External files, other schemas and other databases are excluded.
 
 The script reads the archive through pg_restore before publishing it. After
