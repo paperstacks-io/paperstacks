@@ -42,6 +42,14 @@ Start the server with:
 
 The server will start on `localhost:8080` by default.
 
+## Running containerized services that are used by the server
+
+From the root directory, run:
+
+```sh
+docker compose -f deploy/compose.yaml -f compose.local.yaml up -d
+```
+
 ### Configuration
 
 To provide the required configuration to start the server copy the example environment file and fill in your Hanko and S3 settings:
