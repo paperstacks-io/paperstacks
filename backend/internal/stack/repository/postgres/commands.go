@@ -26,13 +26,19 @@ func replacePapers(ctx context.Context, tx pgx.Tx, s domain.Stack) error {
 
 // Keep the paper active until this transaction finishes linking it.
 func linkPaper(ctx context.Context, tx pgx.Tx, stackID, paperID string) (bool, error) {
-	var id string
-	err := tx.QueryRow(ctx, `SELECT uuid FROM public.paper WHERE uuid=$1 AND deleted_at IS NULL FOR SHARE`, paperID).Scan(&id)
+	var sameOwner bool
+	err := tx.QueryRow(ctx, `SELECT p.owner_external_id = s.owner_external_id
+		FROM public.paper p JOIN public.stack s ON s.uuid=$2
+		WHERE p.uuid=$1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+		FOR SHARE OF p`, paperID, stackID).Scan(&sameOwner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, paperDomain.ErrPaperNotFound
 	}
 	if err != nil {
 		return false, fmt.Errorf("check stack paper: %w", err)
+	}
+	if !sameOwner {
+		return false, paperDomain.ErrPaperForbidden
 	}
 	result, err := tx.Exec(ctx, `INSERT INTO public.stack_paper (uuid_stack, uuid_paper) VALUES ($1,$2) ON CONFLICT (uuid_stack, uuid_paper) DO NOTHING`, stackID, paperID)
 	if err != nil {

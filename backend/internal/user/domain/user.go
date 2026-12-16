@@ -7,9 +7,12 @@ import (
 	"time"
 )
 
-// User represents an authenticated person in the system.
+// SystemUserID is reserved for automated tasks and cannot sign in.
+const SystemUserID = "system"
+
+// User represents a person or the system account.
 type User struct {
-	// ExternalID is the user id given by the auth provider
+	// ExternalID is the authentication provider ID or SystemUserID.
 	ExternalID string
 
 	// Email is the user's email address as provided by the authentication system.
@@ -23,6 +26,11 @@ type User struct {
 
 	// UpdatedAt records the last time the user was modified.
 	UpdatedAt time.Time
+}
+
+// SystemUser returns the account seeded for tasks without an authenticated user.
+func SystemUser() User {
+	return User{ExternalID: SystemUserID, Email: "system@paperstacks.invalid"}
 }
 
 func NewUser(externalID, email string) User {

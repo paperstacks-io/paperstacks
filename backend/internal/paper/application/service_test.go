@@ -7,6 +7,7 @@ import (
 
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func TestServiceCreateNormalizesAndValidatesPaper(t *testing.T) {
@@ -18,12 +19,12 @@ func TestServiceCreateNormalizesAndValidatesPaper(t *testing.T) {
 		DOI:   " 10.1000/example ",
 		Title: " Example Paper ",
 		Type:  " journal-article ",
-	})
+	}, userDomain.User{ExternalID: "owner"})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	got, err := service.GetByDOI(context.Background(), "10.1000/example")
+	got, err := service.GetByDOI(context.Background(), "owner", "10.1000/example")
 	if err != nil {
 		t.Fatalf("GetByDOI() error = %v", err)
 	}
@@ -55,7 +56,7 @@ func TestServiceCreateRejectsInvalidPublicationDate(t *testing.T) {
 		DOI:             "10.1000/example",
 		Title:           "Example Paper",
 		PublicationDate: domain.Date{Year: 2025, Month: 2, Day: 29},
-	})
+	}, userDomain.User{ExternalID: "owner"})
 	if err != domain.ErrInvalidPaper {
 		t.Fatalf("Create() error = %v, want %v", err, domain.ErrInvalidPaper)
 	}
@@ -70,7 +71,7 @@ func TestServiceCreateRejectsInvalidPublicationType(t *testing.T) {
 		DOI:   "10.1000/example",
 		Title: "Example Paper",
 		Type:  "article",
-	})
+	}, userDomain.User{ExternalID: "owner"})
 	if err != domain.ErrInvalidPaper {
 		t.Fatalf("Create() error = %v, want %v", err, domain.ErrInvalidPaper)
 	}
@@ -106,7 +107,7 @@ func TestServiceCreateRejectsInvalidStatusAndTimestamps(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service := NewPaperService(memory.NewRepository(), nil)
-			_, err := service.Create(context.Background(), test.paper)
+			_, err := service.Create(context.Background(), test.paper, userDomain.User{ExternalID: "owner"})
 			if (err != nil) != test.wantErr {
 				t.Fatalf("Create() error = %v, want error: %t", err, test.wantErr)
 			}
@@ -119,7 +120,7 @@ func TestServiceUpdateRejectsMismatchedUUID(t *testing.T) {
 
 	service := NewPaperService(memory.NewRepository(), nil)
 
-	err := service.Update(context.Background(), "a4b065f1-1b88-4f50-a7fe-1177f3489fcf", domain.Paper{
+	err := service.Update(context.Background(), "owner", "a4b065f1-1b88-4f50-a7fe-1177f3489fcf", domain.Paper{
 		UUID:  "a4b065f1-other",
 		DOI:   "10.9999/other",
 		Title: "Updated",

@@ -71,6 +71,11 @@ func (s Stack) Validate() error {
 		return ErrInvalidStack
 	}
 
+	for _, paper := range s.Papers {
+		if !paper.IsOwnedBy(s.Owner.ExternalID) {
+			return paperDomain.ErrPaperForbidden
+		}
+	}
 	if err := validateStackName(s.Name); err != nil {
 		return err
 	}

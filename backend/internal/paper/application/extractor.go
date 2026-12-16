@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
+	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
 )
 
@@ -14,18 +15,22 @@ import (
 var ErrPDFExtractionUnavailable = errors.New("PDF extraction is unavailable")
 
 // DeleteFulltextTEI deletes the stored TEI document and clears its attachment key.
-func (s *PaperService) DeleteFulltextTEI(ctx context.Context, paperUUID string) error {
-	paper, err := s.GetByUUID(ctx, paperUUID)
+func (s *PaperService) DeleteFulltextTEI(ctx context.Context, userID string, paperUUID string) error {
+	paper, err := s.getOwnedPaper(ctx, userID, paperUUID)
 	if err != nil {
 		return err
 	}
+	return s.deleteFulltextTEI(ctx, paper)
+}
+
+func (s *PaperService) deleteFulltextTEI(ctx context.Context, paper domain.Paper) error {
 	if paper.StorageKeyFulltextTEI == "" {
 		return nil
 	}
 	if err := s.storage.Delete(ctx, paper.StorageKeyFulltextTEI); err != nil && !errors.Is(err, objectstorage.ErrObjectNotFound) {
 		return fmt.Errorf("delete fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
 	}
-	if err := s.repo.DetachFulltextTEI(ctx, paper.UUID); err != nil {
+	if err := s.repo.DetachFulltextTEI(ctx, paper.Owner.ExternalID, paper.UUID); err != nil {
 		return fmt.Errorf("detach fulltext TEI %q: %w", paper.StorageKeyFulltextTEI, err)
 	}
 	return nil
@@ -37,12 +42,12 @@ func (s *PaperService) CanExtractPDF() bool {
 }
 
 // ExtractFulltextTEI extracts TEI from the paper's original PDF and returns the stored TEI key.
-func (s *PaperService) ExtractFulltextTEI(ctx context.Context, paperUUID string) (string, error) {
+func (s *PaperService) ExtractFulltextTEI(ctx context.Context, userID string, paperUUID string) (string, error) {
 	if !s.CanExtractPDF() {
 		return "", ErrPDFExtractionUnavailable
 	}
 
-	paper, err := s.GetByUUID(ctx, paperUUID)
+	paper, err := s.getOwnedPaper(ctx, userID, paperUUID)
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +79,7 @@ func (s *PaperService) ExtractFulltextTEI(ctx context.Context, paperUUID string)
 	if err != nil {
 		return "", fmt.Errorf("store fulltext TEI: %w", err)
 	}
-	if err := s.repo.AttachFulltextTEI(ctx, paper.UUID, key); err != nil {
+	if err := s.repo.AttachFulltextTEI(ctx, userID, paper.UUID, key); err != nil {
 		return "", fmt.Errorf("attach fulltext TEI: %w", err)
 	}
 	return key, nil

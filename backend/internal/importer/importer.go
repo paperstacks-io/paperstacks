@@ -16,6 +16,7 @@ import (
 	"github.com/paperstacks.io/paperstacks/internal/importer/crossref/reader"
 	paperapp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paper "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 // Config holds the parameters needed to run a Crossref dump import.
@@ -152,7 +153,7 @@ func (s *runStats) importFile(path string) (records, errs int, err error) {
 				slog.String("error", problems),
 			)
 			s.writeLogEntry(path, rec.LineNumber, rec.Paper.DOI, problems)
-		} else if _, err := s.im.paperService.Create(s.ctx, p); err != nil {
+		} else if _, err := s.im.paperService.Create(s.ctx, p, userDomain.SystemUser()); err != nil {
 			errs++
 			s.errors++
 			s.im.log.Warn("create paper",

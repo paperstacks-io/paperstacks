@@ -86,3 +86,14 @@ func TestRequireAuthAPIMiddlewareAllowsValidSession(t *testing.T) {
 		t.Fatal("next handler was not called")
 	}
 }
+
+func TestReservedSystemIdentityCannotSignIn(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"is_valid":true,"user_id":"system"}`))
+	}))
+	defer server.Close()
+	service := NewHankoSessionService(server.URL, nil, server.Client())
+	if session, err := service.ResolveSession(t.Context(), "token"); err == nil || session != nil || len(service.cache) != 0 {
+		t.Fatal("reserved identity accepted")
+	}
+}

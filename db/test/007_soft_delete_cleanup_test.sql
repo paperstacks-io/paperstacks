@@ -43,10 +43,11 @@ $$;
 INSERT INTO public.app_user (external_id, email)
 VALUES ('cleanup-test-user', 'cleanup-test@example.invalid');
 
-INSERT INTO public.paper (uuid, doi, title, storage_key_pdf, storage_key_annotated_pdf, storage_key_fulltext_tei, deleted_at)
+INSERT INTO public.paper (uuid, owner_external_id, doi, title, storage_key_pdf, storage_key_annotated_pdf, storage_key_fulltext_tei, deleted_at)
 VALUES
 (
     '33333333-3333-3333-3333-333333333333',
+    'cleanup-test-user',
     '10.0000/cleanup-expired',
     'Expired cleanup test paper',
     'pdf/33333333-3333-3333-3333-333333333333.pdf',
@@ -56,6 +57,7 @@ VALUES
 ),
 (
     '44444444-4444-4444-4444-444444444444',
+    'cleanup-test-user',
     '10.0000/cleanup-recent',
     'Recent cleanup test paper',
     'pdf/44444444-4444-4444-4444-444444444444.pdf',
@@ -200,10 +202,10 @@ DECLARE
     active_paper uuid := '99999999-9999-9999-9999-999999999999';
     active_stack uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 BEGIN
-    INSERT INTO public.paper (uuid, doi, title, deleted_at)
+    INSERT INTO public.paper (uuid, owner_external_id, doi, title, deleted_at)
     VALUES
-        (boundary_paper, '10.0000/cleanup-boundary', 'Boundary paper', statement_timestamp() - interval '30 days'),
-        (active_paper, '10.0000/cleanup-active', 'Active paper', NULL);
+        (boundary_paper, 'cleanup-test-user', '10.0000/cleanup-boundary', 'Boundary paper', statement_timestamp() - interval '30 days'),
+        (active_paper, 'cleanup-test-user', '10.0000/cleanup-active', 'Active paper', NULL);
     INSERT INTO public.stack (uuid, name, owner_external_id, deleted_at)
     VALUES
         (boundary_stack, 'Boundary stack', 'cleanup-test-user', statement_timestamp() - interval '30 days'),

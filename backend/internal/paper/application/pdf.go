@@ -13,18 +13,24 @@ import (
 // UploadPDF uploads a PDF to object storage and returns the assigned key.
 func (s *PaperService) UploadPDF(
 	ctx context.Context,
+	userID string,
 	opts domain.UploadPDFOptions,
 ) (string, error) {
+	paper, err := s.getOwnedPaper(ctx, userID, opts.PaperUUID)
+	if err != nil {
+		return "", err
+	}
+	opts.PaperUUID = paper.UUID
 	key, err := s.storePDF(ctx, opts, "upload.pdf")
 	if err != nil {
 		return "", err
 	}
-	if err := s.attachPDF(ctx, opts.PaperUUID, key); err != nil {
+	if err := s.attachPDF(ctx, userID, opts.PaperUUID, key); err != nil {
 		return "", fmt.Errorf("failed to update paper PDF key: %w", err)
 	}
 
-	annotationErr := s.DeleteAnnotatedPDF(ctx, opts.PaperUUID)
-	teiErr := s.DeleteFulltextTEI(ctx, opts.PaperUUID)
+	annotationErr := s.deleteAnnotatedPDF(ctx, paper)
+	teiErr := s.deleteFulltextTEI(ctx, paper)
 	if err := errors.Join(annotationErr, teiErr); err != nil {
 		return key, fmt.Errorf("PDF uploaded, but cleanup failed: %w", err)
 	}
@@ -32,22 +38,23 @@ func (s *PaperService) UploadPDF(
 }
 
 // UploadAnnotatedPDF uploads an annotated PDF and returns its storage key.
-func (s *PaperService) UploadAnnotatedPDF(ctx context.Context, opts domain.UploadPDFOptions) (string, error) {
+func (s *PaperService) UploadAnnotatedPDF(ctx context.Context, userID string, opts domain.UploadPDFOptions) (string, error) {
+	paper, err := s.getOwnedPaper(ctx, userID, opts.PaperUUID)
+	if err != nil {
+		return "", err
+	}
+	opts.PaperUUID = paper.UUID
 	key, err := s.storePDF(ctx, opts, "annotated.pdf")
 	if err != nil {
 		return "", err
 	}
-	if err := s.repo.AttachAnnotatedPDF(ctx, strings.TrimSpace(opts.PaperUUID), key); err != nil {
+	if err := s.repo.AttachAnnotatedPDF(ctx, userID, strings.TrimSpace(opts.PaperUUID), key); err != nil {
 		return "", fmt.Errorf("failed to update paper PDF key: %w", err)
 	}
 	return key, nil
 }
 
 func (s *PaperService) storePDF(ctx context.Context, opts domain.UploadPDFOptions, objectName string) (string, error) {
-	if _, err := s.GetByUUID(ctx, opts.PaperUUID); err != nil {
-		return "", err
-	}
-
 	if opts.Size > domain.PDFMaxFileSize {
 		return "", domain.ErrFileSizeExceeded
 	}
@@ -73,17 +80,17 @@ func (s *PaperService) storePDF(ctx context.Context, opts domain.UploadPDFOption
 	return storageKey, nil
 }
 
-func (s *PaperService) attachPDF(ctx context.Context, paperUUID string, storageKey string) error {
+func (s *PaperService) attachPDF(ctx context.Context, userID string, paperUUID string, storageKey string) error {
 	storageKey = strings.TrimSpace(storageKey)
 	if storageKey == "" {
 		return domain.ErrInvalidPaper
 	}
-	return s.repo.AttachPDF(ctx, strings.TrimSpace(paperUUID), storageKey)
+	return s.repo.AttachPDF(ctx, userID, strings.TrimSpace(paperUUID), storageKey)
 }
 
 // DeletePDF deletes both uploaded and annotated PDFs and clears their attachment keys.
-func (s *PaperService) DeletePDF(ctx context.Context, paperUUID string) error {
-	paper, err := s.GetByUUID(ctx, paperUUID)
+func (s *PaperService) DeletePDF(ctx context.Context, userID string, paperUUID string) error {
+	paper, err := s.getOwnedPaper(ctx, userID, paperUUID)
 	if err != nil {
 		return err
 	}
@@ -93,12 +100,12 @@ func (s *PaperService) DeletePDF(ctx context.Context, paperUUID string) error {
 	if err := s.deleteFromStorage(ctx, paper.StorageKeyPDF); err != nil {
 		return err
 	}
-	if err := s.detachPDF(ctx, paper.UUID); err != nil {
+	if err := s.detachPDF(ctx, userID, paper.UUID); err != nil {
 		return fmt.Errorf("failed to detach PDF %q: %w", paper.StorageKeyPDF, err)
 	}
 
-	annotationErr := s.DeleteAnnotatedPDF(ctx, paperUUID)
-	teiErr := s.DeleteFulltextTEI(ctx, paperUUID)
+	annotationErr := s.deleteAnnotatedPDF(ctx, paper)
+	teiErr := s.deleteFulltextTEI(ctx, paper)
 	if err := errors.Join(annotationErr, teiErr); err != nil {
 		return fmt.Errorf("PDF uploaded, but cleanup failed: %w", err)
 	}
@@ -106,12 +113,16 @@ func (s *PaperService) DeletePDF(ctx context.Context, paperUUID string) error {
 	return nil
 }
 
-func (s *PaperService) DeleteAnnotatedPDF(ctx context.Context, paperUUID string) error {
-	paper, err := s.GetByUUID(ctx, paperUUID)
+func (s *PaperService) DeleteAnnotatedPDF(ctx context.Context, userID string, paperUUID string) error {
+	paper, err := s.getOwnedPaper(ctx, userID, paperUUID)
 	if err != nil {
 		return err
 	}
 
+	return s.deleteAnnotatedPDF(ctx, paper)
+}
+
+func (s *PaperService) deleteAnnotatedPDF(ctx context.Context, paper domain.Paper) error {
 	if paper.StorageKeyAnnotatedPDF == "" {
 		return nil
 	}
@@ -120,7 +131,7 @@ func (s *PaperService) DeleteAnnotatedPDF(ctx context.Context, paperUUID string)
 		return err
 	}
 
-	if err := s.detachAnnotatedPDF(ctx, paper.UUID); err != nil {
+	if err := s.detachAnnotatedPDF(ctx, paper.Owner.ExternalID, paper.UUID); err != nil {
 		return err
 	}
 
@@ -134,12 +145,12 @@ func (s *PaperService) deleteFromStorage(ctx context.Context, key string) error 
 	return nil
 }
 
-func (s *PaperService) detachPDF(ctx context.Context, paperUUID string) error {
-	return s.repo.DetachPDF(ctx, paperUUID)
+func (s *PaperService) detachPDF(ctx context.Context, userID string, paperUUID string) error {
+	return s.repo.DetachPDF(ctx, userID, paperUUID)
 }
 
-func (s *PaperService) detachAnnotatedPDF(ctx context.Context, paperUUID string) error {
-	return s.repo.DetachAnnotatedPDF(ctx, paperUUID)
+func (s *PaperService) detachAnnotatedPDF(ctx context.Context, userID string, paperUUID string) error {
+	return s.repo.DetachAnnotatedPDF(ctx, userID, paperUUID)
 }
 
 // OpenStorageFile opens a file from object storage. The caller must close its body.

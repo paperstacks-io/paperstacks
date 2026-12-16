@@ -8,6 +8,7 @@ import (
 	paperapp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paper "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	papermemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func crossrefPaper(title string) paper.Paper {
@@ -29,11 +30,11 @@ func TestServiceWriterCreatesNewPaper(t *testing.T) {
 		t.Fatalf("Upsert: %v", err)
 	}
 
-	got, err := papers.GetByDOI(ctx, "10.1/upsert")
+	got, err := papers.GetByDOI(ctx, userDomain.SystemUserID, "10.1/upsert")
 	if err != nil {
 		t.Fatalf("GetByDOI: %v", err)
 	}
-	if got.UUID == "" || got.Title != "First" || got.Metadata.Publisher != "Crossref Publisher" {
+	if got.Owner != userDomain.SystemUser() || got.UUID == "" || got.Title != "First" || got.Metadata.Publisher != "Crossref Publisher" {
 		t.Errorf("created paper = %+v", got)
 	}
 }
@@ -47,7 +48,10 @@ func TestServiceWriterUpdatesCrossrefFieldsOnly(t *testing.T) {
 	existing.Keywords = []string{"kept"}
 	existing.PublicationStatus = "published"
 	existing.Metadata.License = "CC-BY"
-	created, err := papers.Create(ctx, existing)
+	if _, err := papers.Create(ctx, existing, userDomain.User{ExternalID: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := papers.Create(ctx, existing, userDomain.SystemUser())
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -59,9 +63,16 @@ func TestServiceWriterUpdatesCrossrefFieldsOnly(t *testing.T) {
 		t.Fatalf("Upsert: %v", err)
 	}
 
-	got, err := papers.GetByDOI(ctx, "10.1/upsert")
+	got, err := papers.GetByDOI(ctx, userDomain.SystemUserID, "10.1/upsert")
 	if err != nil {
 		t.Fatalf("GetByDOI: %v", err)
+	}
+	personal, err := papers.GetByDOI(ctx, "owner", existing.DOI)
+	if err != nil || personal.Title != "Old title" {
+		t.Fatalf("personal copy changed: %v, %v", personal.Title, err)
+	}
+	if got.Owner != created.Owner {
+		t.Errorf("owner changed to %+v", got.Owner)
 	}
 	if got.UUID != created.UUID {
 		t.Errorf("UUID = %q, want unchanged %q", got.UUID, created.UUID)

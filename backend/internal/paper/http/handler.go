@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/server"
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	"github.com/paperstacks.io/paperstacks/internal/paper/application"
 	"github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 func handleSearchPapers(logger *slog.Logger, service *application.PaperService) http.Handler {
@@ -99,7 +101,8 @@ func handleGetPaperByDOI(logger *slog.Logger, service *application.PaperService)
 				return
 			}
 
-			p, err := service.GetByDOI(r.Context(), id)
+			session, _ := commonauth.SessionFromContext(r.Context())
+			p, err := service.GetByDOI(r.Context(), session.UserID, id)
 			if err != nil {
 
 				if errors.Is(err, domain.ErrPaperNotFound) {
@@ -131,7 +134,12 @@ func handleDeletePaper(logger *slog.Logger, service *application.PaperService) h
 				return
 			}
 
-			if err := service.Delete(r.Context(), id); err != nil {
+			session, _ := commonauth.SessionFromContext(r.Context())
+			if err := service.Delete(r.Context(), session.UserID, id); err != nil {
+				if errors.Is(err, domain.ErrPaperForbidden) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
 				logger.Error("delete paper", "uuid", id, "error", err)
 				if errors.Is(err, domain.ErrPaperNotFound) {
 					http.Error(w, "paper not found with UUID: "+id, http.StatusNotFound)
@@ -150,6 +158,11 @@ func handleDeletePaper(logger *slog.Logger, service *application.PaperService) h
 func handleSavePaper(logger *slog.Logger, service *application.PaperService) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
+			session, ok := commonauth.SessionFromContext(r.Context())
+			if !ok || session == nil || !session.IsValid || strings.TrimSpace(session.UserID) == "" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
 			req, err := server.Decode[PaperRequest](r)
 			if err != nil {
 				http.Error(w, "invalid req body", http.StatusBadRequest)
@@ -157,7 +170,7 @@ func handleSavePaper(logger *slog.Logger, service *application.PaperService) htt
 			}
 
 			p := req.toDomain()
-			created, err := service.Create(r.Context(), p)
+			created, err := service.Create(r.Context(), p, userDomain.NewUser(session.UserID, session.Email))
 			if err != nil {
 				if errors.Is(err, domain.ErrPaperAlreadyExists) {
 					logger.Error("create paper", "doi", p.DOI, "error", err)
@@ -204,7 +217,16 @@ func handleUpdatePaper(logger *slog.Logger, service *application.PaperService) h
 			}
 
 			p := req.toDomain()
-			if err := service.Update(r.Context(), id, p); err != nil {
+			session, _ := commonauth.SessionFromContext(r.Context())
+			if err := service.Update(r.Context(), session.UserID, id, p); err != nil {
+				if errors.Is(err, domain.ErrPaperForbidden) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				if errors.Is(err, domain.ErrPaperAlreadyExists) {
+					http.Error(w, "DOI already in use", http.StatusConflict)
+					return
+				}
 				logger.Error("update paper", "uuid", id, "error", err.Error())
 				if errors.Is(err, domain.ErrPaperNotFound) {
 					http.Error(w, "paper not found", http.StatusNotFound)

@@ -201,28 +201,18 @@ func handleAddPaperInStack(
 			return
 		}
 
-		stack, err := service.GetByUUID(ctx, stackUUID)
-		if err != nil {
-			logger.Error("get stack", "uuid", stackUUID, "error", err)
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-
-		if stack.Owner.ExternalID != session.UserID {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-
-		if err := service.AddPaper(ctx, stackUUID, paperUUID); err != nil {
-			logger.Error("add paper to stack", "stackUUID", stackUUID, "paperUUID", paperUUID, "error", err)
-			if errors.Is(err, paperDomain.ErrPaperNotFound) {
+		if err := service.AddPaper(ctx, session.UserID, stackUUID, paperUUID); err != nil {
+			switch {
+			case errors.Is(err, paperDomain.ErrPaperForbidden):
+				http.Error(w, "forbidden", http.StatusForbidden)
+			case errors.Is(err, domain.ErrStackNotFound), errors.Is(err, paperDomain.ErrPaperNotFound):
 				http.Error(w, err.Error(), http.StatusNotFound)
-				return
+			default:
+				logger.Error("change stack membership", "stackUUID", stackUUID, "paperUUID", paperUUID, "error", err)
+				http.Error(w, "could not change stack membership", http.StatusInternalServerError)
 			}
-			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-
 		w.WriteHeader(http.StatusNoContent)
 	})
 }
@@ -252,24 +242,18 @@ func handleDeletePaperInStack(
 			return
 		}
 
-		stack, err := service.GetByUUID(ctx, stackUUID)
-		if err != nil {
-			logger.Error("get stack", "uuid", stackUUID, "error", err)
-			http.Error(w, err.Error(), http.StatusNotFound)
+		if err := service.RemovePaper(ctx, session.UserID, stackUUID, paperUUID); err != nil {
+			switch {
+			case errors.Is(err, paperDomain.ErrPaperForbidden):
+				http.Error(w, "forbidden", http.StatusForbidden)
+			case errors.Is(err, domain.ErrStackNotFound), errors.Is(err, paperDomain.ErrPaperNotFound):
+				http.Error(w, err.Error(), http.StatusNotFound)
+			default:
+				logger.Error("change stack membership", "stackUUID", stackUUID, "paperUUID", paperUUID, "error", err)
+				http.Error(w, "could not change stack membership", http.StatusInternalServerError)
+			}
 			return
 		}
-
-		if stack.Owner.ExternalID != session.UserID {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-
-		if err := service.RemovePaper(ctx, stackUUID, paperUUID); err != nil {
-			logger.Error("remove paper from stack", "stackUUID", stackUUID, "paperUUID", paperUUID, "error", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

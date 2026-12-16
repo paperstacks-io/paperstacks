@@ -4,6 +4,7 @@ import (
 	"time"
 
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
+	paperHTTP "github.com/paperstacks.io/paperstacks/internal/paper/http"
 	"github.com/paperstacks.io/paperstacks/internal/stack/domain"
 	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
@@ -54,11 +55,11 @@ type PaperRequest struct {
 	Abstract                   string                      `json:"abstract"`
 	Keywords                   []string                    `json:"keywords"`
 	Type                       paperDomain.PublicationType `json:"type"`
-	PDFStorageKey              string                      `json:"pdf_storage_key"`
 	Metadata                   MetadataRequest             `json:"metadata"`
 }
 
 type PaperResponse struct {
+	Owner                      paperHTTP.OwnerResponse     `json:"owner"`
 	UUID                       string                      `json:"uuid"`
 	DOI                        string                      `json:"doi"`
 	Title                      string                      `json:"title"`
@@ -223,13 +224,13 @@ func (p PaperRequest) toDomain() paperDomain.Paper {
 		Abstract:                   p.Abstract,
 		Keywords:                   p.Keywords,
 		Type:                       p.Type,
-		StorageKeyPDF:              p.PDFStorageKey,
 		Metadata:                   p.Metadata.toDomain(),
 	}
 }
 
 func NewPaperResponse(p paperDomain.Paper) PaperResponse {
 	return PaperResponse{
+		Owner:                      paperHTTP.OwnerResponse{ExternalID: p.Owner.ExternalID},
 		UUID:                       p.UUID,
 		DOI:                        p.DOI,
 		Title:                      p.Title,

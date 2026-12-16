@@ -36,7 +36,31 @@ func NewRepository(paperGetter PaperGetter) *Repository {
 	}
 }
 
+// Resolve IDs before accepting a link. Callers may supply partial paper records.
+func (r *Repository) ownedPapers(ctx context.Context, owner string, papers []paperDomain.Paper) ([]paperDomain.Paper, error) {
+	result := slices.Clone(papers)
+	for i, paper := range result {
+		if r.paperGetter != nil {
+			current, err := r.paperGetter.GetByUUID(ctx, paper.UUID)
+			if err != nil {
+				return nil, err
+			}
+			paper = current
+		}
+		if !paper.IsOwnedBy(owner) {
+			return nil, paperDomain.ErrPaperForbidden
+		}
+		result[i] = paper
+	}
+	return result, nil
+}
+
 func (r *Repository) Create(ctx context.Context, stack domain.Stack) error {
+	papers, err := r.ownedPapers(ctx, stack.Owner.ExternalID, stack.Papers)
+	if err != nil {
+		return err
+	}
+	stack.Papers = papers
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -53,6 +77,11 @@ func (r *Repository) Create(ctx context.Context, stack domain.Stack) error {
 }
 
 func (r *Repository) Update(ctx context.Context, modified domain.Stack) (domain.Stack, error) {
+	papers, err := r.ownedPapers(ctx, modified.Owner.ExternalID, modified.Papers)
+	if err != nil {
+		return domain.Stack{}, err
+	}
+	modified.Papers = papers
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -193,6 +222,11 @@ func (r *Repository) AddPaper(ctx context.Context, stackUUID string, paper paper
 
 	for i, s := range r.data {
 		if s.UUID == stackUUID {
+			papers, err := r.ownedPapers(ctx, s.Owner.ExternalID, []paperDomain.Paper{paper})
+			if err != nil {
+				return err
+			}
+			paper = papers[0]
 			for _, p := range s.Papers {
 				if p.UUID == paper.UUID {
 					return nil

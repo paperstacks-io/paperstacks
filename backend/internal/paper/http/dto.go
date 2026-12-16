@@ -18,11 +18,15 @@ type PaperRequest struct {
 	Abstract                   string                 `json:"abstract"`
 	Keywords                   []string               `json:"keywords"`
 	Type                       domain.PublicationType `json:"type"`
-	PDFStorageKey              string                 `json:"pdf_storage_key"`
 	Metadata                   MetadataRequest        `json:"metadata"`
 }
 
+type OwnerResponse struct {
+	ExternalID string `json:"external_id"`
+}
+
 type PaperResponse struct {
+	Owner                      OwnerResponse          `json:"owner"`
 	UUID                       string                 `json:"uuid"`
 	DOI                        string                 `json:"doi"`
 	Title                      string                 `json:"title"`
@@ -124,7 +128,6 @@ func (r PaperRequest) toDomain() domain.Paper {
 		Abstract:                   r.Abstract,
 		Keywords:                   r.Keywords,
 		Type:                       r.Type,
-		StorageKeyPDF:              r.PDFStorageKey,
 		Metadata:                   r.Metadata.toDomain(),
 	}
 }
@@ -136,6 +139,7 @@ func NewPaperResponse(p domain.Paper) PaperResponse {
 	}
 
 	return PaperResponse{
+		Owner:                      OwnerResponse{ExternalID: p.Owner.ExternalID},
 		UUID:                       p.UUID,
 		DOI:                        p.DOI,
 		Title:                      p.Title,

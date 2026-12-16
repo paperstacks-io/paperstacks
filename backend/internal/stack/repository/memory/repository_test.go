@@ -204,14 +204,14 @@ func TestRepositoryAddPaperDoesNotAddDuplicatePaper(t *testing.T) {
 	initialPaperCount := len(initialStack.Papers)
 
 	err = repo.AddPaper(context.Background(), "9e1a819a-24ab-47b6-be29-92b49325e4c2", paperDomain.Paper{
-		UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
+		Owner: demoUser(), UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
 	})
 	if err != nil {
 		t.Fatalf("AddPaper() first add error = %v", err)
 	}
 
 	err = repo.AddPaper(context.Background(), "9e1a819a-24ab-47b6-be29-92b49325e4c2", paperDomain.Paper{
-		UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
+		Owner: demoUser(), UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
 	})
 	if err != nil {
 		t.Fatalf("AddPaper() second add error = %v", err)
@@ -233,7 +233,7 @@ func TestRepositoryAddPaperReturnsStackNotFound(t *testing.T) {
 	repo := NewRepository(nil)
 
 	err := repo.AddPaper(context.Background(), "unknown-stack", paperDomain.Paper{
-		UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
+		Owner: demoUser(), UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290",
 	})
 	if err != domain.ErrStackNotFound {
 		t.Fatalf("AddPaper() error = %v, want %v", err, domain.ErrStackNotFound)
@@ -500,5 +500,31 @@ func TestRepositorySearchSortByUpdatedAtDescending(t *testing.T) {
 	}
 	if result.Items[2].Name != "sort-created Stack One" {
 		t.Fatalf("Search() third stack = %q, want %q", result.Items[2].Name, "sort-created Stack One")
+	}
+}
+
+func TestRejectForeignPaperEvenWithForgedOwner(t *testing.T) {
+	ctx := t.Context()
+	papers := paperMemory.NewRepository()
+	repo := NewRepository(papers)
+	stack := domain.NewStack("My papers", userDomain.User{ExternalID: "alice"})
+	if err := repo.Create(ctx, *stack); err != nil {
+		t.Fatal(err)
+	}
+	forged := paperDomain.Paper{UUID: "36583bb4-8cdc-554e-bcf5-f67b60d0b290", Owner: stack.Owner}
+	if err := repo.AddPaper(ctx, stack.UUID, forged); err != paperDomain.ErrPaperForbidden {
+		t.Fatalf("link: %v", err)
+	}
+	stack.Papers = []paperDomain.Paper{forged}
+	if _, err := repo.Update(ctx, *stack); err != paperDomain.ErrPaperForbidden {
+		t.Fatalf("replace: %v", err)
+	}
+	stack.Name = "Other"
+	if err := repo.Create(ctx, *stack); err != paperDomain.ErrPaperForbidden {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := repo.GetByUUID(ctx, stack.UUID)
+	if err != nil || len(got.Papers) != 0 {
+		t.Fatalf("rejected update modified stack: %v", err)
 	}
 }

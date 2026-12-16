@@ -12,10 +12,12 @@ import (
 	"testing"
 
 	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
+	commonauth "github.com/paperstacks.io/paperstacks/internal/common/server/auth"
 	paperApp "github.com/paperstacks.io/paperstacks/internal/paper/application"
 	paperDomain "github.com/paperstacks.io/paperstacks/internal/paper/domain"
 	paperMemory "github.com/paperstacks.io/paperstacks/internal/paper/repository/memory"
 	"github.com/paperstacks.io/paperstacks/internal/pdfextractor"
+	userDomain "github.com/paperstacks.io/paperstacks/internal/user/domain"
 )
 
 type regeneratingTEITestStore struct {
@@ -70,7 +72,7 @@ func TestPaperPDFExtractedContentRegeneration(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := paperMemory.NewRepository()
-			paper := paperDomain.Paper{UUID: paperUUID, StorageKeyPDF: "original.pdf", StorageKeyFulltextTEI: "archive/missing.xml"}
+			paper := paperDomain.Paper{Owner: userDomain.User{ExternalID: "owner"}, UUID: paperUUID, StorageKeyPDF: "original.pdf", StorageKeyFulltextTEI: "archive/missing.xml"}
 			if tc.noKey {
 				paper.StorageKeyFulltextTEI = ""
 			}
@@ -98,7 +100,8 @@ func TestPaperPDFExtractedContentRegeneration(t *testing.T) {
 			}
 			service := paperApp.NewPaperServiceWithExtras(repo, store, extractor)
 			tmpl := template.Must(template.New("papers/partials/pdf-extracted-content").Parse("{{ .Header }}"))
-			req := httptest.NewRequest(http.MethodGet, "/content", nil)
+			req := httptest.NewRequest(http.MethodPost, "/content", nil)
+			req = req.WithContext(commonauth.ContextWithSession(req.Context(), &commonauth.Session{IsValid: true, UserID: "owner"}))
 			req.SetPathValue("paperUUID", paperUUID)
 			rec := httptest.NewRecorder()
 			handlePaperPDFExtractedContent(tmpl, service).ServeHTTP(rec, req)

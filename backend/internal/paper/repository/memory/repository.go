@@ -33,12 +33,12 @@ func (r *Repository) GetByUUID(_ context.Context, uuid string) (domain.Paper, er
 	return domain.Paper{}, domain.ErrPaperNotFound
 }
 
-func (r *Repository) GetByDOI(_ context.Context, doi string) (domain.Paper, error) {
+func (r *Repository) GetByDOI(_ context.Context, userID string, doi string) (domain.Paper, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	for _, item := range r.data {
-		if item.DOI == doi {
+		if item.IsOwnedBy(userID) && item.DOI == doi {
 			return item, nil
 		}
 	}
@@ -59,11 +59,14 @@ func (r *Repository) List(_ context.Context) ([]domain.Paper, error) {
 }
 
 func (r *Repository) Save(_ context.Context, paper domain.Paper) (domain.Paper, error) {
+	if strings.TrimSpace(paper.Owner.ExternalID) == "" {
+		return domain.Paper{}, domain.ErrInvalidPaper
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for _, item := range r.data {
-		if item.UUID == paper.UUID {
+		if item.UUID == paper.UUID || (paper.DOI != "" && item.IsOwnedBy(paper.Owner.ExternalID) && item.DOI == paper.DOI) {
 			return domain.Paper{}, domain.ErrPaperAlreadyExists
 		}
 	}
@@ -74,15 +77,15 @@ func (r *Repository) Save(_ context.Context, paper domain.Paper) (domain.Paper, 
 	return paper, nil
 }
 
-func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) error {
+func (r *Repository) Update(_ context.Context, userID string, uuid string, paper domain.Paper) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, item := range r.data {
-		if item.UUID == uuid {
+		if item.UUID == uuid && item.IsOwnedBy(userID) {
 			if item.DOI != paper.DOI {
 				for _, other := range r.data {
-					if other.UUID != uuid && other.DOI == paper.DOI {
+					if other.UUID != uuid && paper.DOI != "" && other.IsOwnedBy(userID) && other.DOI == paper.DOI {
 						return domain.ErrPaperAlreadyExists
 					}
 				}
@@ -90,6 +93,7 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 			paper.StorageKeyPDF = item.StorageKeyPDF
 			paper.StorageKeyAnnotatedPDF = item.StorageKeyAnnotatedPDF
 			paper.StorageKeyFulltextTEI = item.StorageKeyFulltextTEI
+			paper.Owner = item.Owner
 			paper.CreatedAt = item.CreatedAt
 			paper.UpdatedAt = time.Now().UTC()
 			r.data[i] = paper
@@ -100,12 +104,12 @@ func (r *Repository) Update(_ context.Context, uuid string, paper domain.Paper) 
 	return domain.ErrPaperNotFound
 }
 
-func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string) error {
+func (r *Repository) AttachPDF(_ context.Context, userID string, uuid string, storageKey string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, item := range r.data {
-		if item.UUID == uuid {
+		if item.UUID == uuid && item.IsOwnedBy(userID) {
 			r.data[i].StorageKeyPDF = storageKey
 			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
@@ -115,12 +119,12 @@ func (r *Repository) AttachPDF(_ context.Context, uuid string, storageKey string
 	return domain.ErrPaperNotFound
 }
 
-func (r *Repository) AttachAnnotatedPDF(_ context.Context, uuid string, storageKey string) error {
+func (r *Repository) AttachAnnotatedPDF(_ context.Context, userID string, uuid string, storageKey string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, item := range r.data {
-		if item.UUID == uuid {
+		if item.UUID == uuid && item.IsOwnedBy(userID) {
 			r.data[i].StorageKeyAnnotatedPDF = storageKey
 			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
@@ -130,12 +134,12 @@ func (r *Repository) AttachAnnotatedPDF(_ context.Context, uuid string, storageK
 	return domain.ErrPaperNotFound
 }
 
-func (r *Repository) AttachFulltextTEI(_ context.Context, uuid string, storageKey string) error {
+func (r *Repository) AttachFulltextTEI(_ context.Context, userID string, uuid string, storageKey string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, item := range r.data {
-		if item.UUID == uuid {
+		if item.UUID == uuid && item.IsOwnedBy(userID) {
 			r.data[i].StorageKeyFulltextTEI = storageKey
 			r.data[i].UpdatedAt = time.Now().UTC()
 			return nil
@@ -145,24 +149,24 @@ func (r *Repository) AttachFulltextTEI(_ context.Context, uuid string, storageKe
 	return domain.ErrPaperNotFound
 }
 
-func (r *Repository) DetachPDF(ctx context.Context, uuid string) error {
-	return r.AttachPDF(ctx, uuid, "")
+func (r *Repository) DetachPDF(ctx context.Context, userID string, uuid string) error {
+	return r.AttachPDF(ctx, userID, uuid, "")
 }
 
-func (r *Repository) DetachAnnotatedPDF(ctx context.Context, uuid string) error {
-	return r.AttachAnnotatedPDF(ctx, uuid, "")
+func (r *Repository) DetachAnnotatedPDF(ctx context.Context, userID string, uuid string) error {
+	return r.AttachAnnotatedPDF(ctx, userID, uuid, "")
 }
 
-func (r *Repository) DetachFulltextTEI(ctx context.Context, uuid string) error {
-	return r.AttachFulltextTEI(ctx, uuid, "")
+func (r *Repository) DetachFulltextTEI(ctx context.Context, userID string, uuid string) error {
+	return r.AttachFulltextTEI(ctx, userID, uuid, "")
 }
 
-func (r *Repository) Delete(_ context.Context, uuid string) error {
+func (r *Repository) Delete(_ context.Context, userID string, uuid string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, item := range r.data {
-		if item.UUID == uuid {
+		if item.UUID == uuid && item.IsOwnedBy(userID) {
 			r.data = append(r.data[:i], r.data[i+1:]...)
 			return nil
 		}
@@ -213,32 +217,21 @@ func (r *Repository) Search(_ context.Context, opts domain.SearchOptions) (domai
 
 func sortPapersByOrder(papers []domain.Paper, sortBy string, desc bool) {
 	sort.Slice(papers, func(i, j int) bool {
-		if papers[i].DOI == papers[j].DOI {
-			return compare(papers[i].UUID, papers[j].UUID, false)
-		}
-
+		a, b := papers[i], papers[j]
 		switch sortBy {
 		case "title":
-			if papers[i].Title == papers[j].Title {
-				return compare(papers[i].DOI, papers[j].DOI, false)
+			if a.Title != b.Title {
+				return compare(a.Title, b.Title, desc)
 			}
-
-			return compare(papers[i].Title, papers[j].Title, desc)
 		case "year":
-			dateOrder := papers[i].PublicationDate.Compare(papers[j].PublicationDate)
-			if dateOrder == 0 {
-				return compare(papers[i].DOI, papers[j].DOI, false)
+			if order := a.PublicationDate.Compare(b.PublicationDate); order != 0 {
+				return compare(order, 0, desc)
 			}
-
-			if desc {
-				return dateOrder > 0
-			}
-
-			return dateOrder < 0
-
-		default:
-			return compare(papers[i].DOI, papers[j].DOI, false)
 		}
+		if a.DOI != b.DOI {
+			return a.DOI < b.DOI
+		}
+		return a.UUID < b.UUID
 	})
 }
 

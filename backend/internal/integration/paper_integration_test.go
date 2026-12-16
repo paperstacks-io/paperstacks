@@ -260,6 +260,9 @@ func TestIntegrationStackPaperTimestamps(t *testing.T) {
 		}
 		for _, paper := range stack.Papers {
 			if paper.UUID == paperUUID {
+				if original.Owner.ExternalID == "" || paper.Owner != original.Owner {
+					t.Fatalf("stack paper owner = %+v, original = %+v", paper.Owner, original.Owner)
+				}
 				if original.CreatedAt.IsZero() || !paper.CreatedAt.Equal(original.CreatedAt) || !paper.UpdatedAt.After(original.UpdatedAt) {
 					t.Fatalf("stack paper timestamps = %v, %v; original = %v, %v", paper.CreatedAt, paper.UpdatedAt, original.CreatedAt, original.UpdatedAt)
 				}
@@ -302,7 +305,11 @@ func TestIntegrationSavePaper(t *testing.T) {
 		},
 	}
 	endpoint := app.baseURL + "/api/papers"
-	resp := app.doPostRequest(t, endpoint, paper)
+	// A client-supplied owner must never override the authenticated session.
+	resp := app.doPostRequest(t, endpoint, struct {
+		paperHttp.PaperRequest
+		Owner paperHttp.OwnerResponse `json:"owner"`
+	}{paper, paperHttp.OwnerResponse{ExternalID: "other-user"}})
 	defer resp.Body.Close()
 	assertStatusCode(t, resp, http.StatusCreated)
 
@@ -313,6 +320,9 @@ func TestIntegrationSavePaper(t *testing.T) {
 
 	var created paperHttp.PaperResponse
 	decodeJSON(t, resp, &created)
+	if created.Owner.ExternalID != "paper-owner" {
+		t.Fatalf("owner = %+v", created.Owner)
+	}
 	if created.UUID == "" {
 		t.Fatal("expected UUID to be not empty")
 	}
@@ -349,4 +359,60 @@ func TestIntegrationSavePaper(t *testing.T) {
 			t.Errorf("created metadata %s = %q, want %q", field.name, field.got, field.want)
 		}
 	}
+}
+
+func TestCreatePaperRequiresSession(t *testing.T) {
+	app := startApplication(t)
+	resp := app.doRequest(t, http.MethodPost, app.baseURL+"/api/papers", nil, nil)
+	defer resp.Body.Close()
+	assertStatusCode(t, resp, http.StatusUnauthorized)
+}
+
+func TestPaperOwnerIsolation(t *testing.T) {
+	app := startApplication(t)
+	const body = `{"doi":"10.1234/independent","title":"My copy","type":"journal-article","pdf_storage_key":"other.pdf"}`
+	request := func(token, method, path, body string, want int) paperHttp.PaperResponse {
+		t.Helper()
+		headers := map[string]string{"Content-Type": "application/json"}
+		if token != "" {
+			headers["Authorization"] = "Bearer " + token
+		}
+		resp := app.doRequest(t, method, app.baseURL+"/api/"+path, strings.NewReader(body), headers)
+		defer resp.Body.Close()
+		assertStatusCodeFatal(t, resp, want)
+		var p paperHttp.PaperResponse
+		if want == 200 || want == 201 {
+			decodeJSON(t, resp, &p)
+		}
+		return p
+	}
+	const lookup = "papers/doi/10.1234/independent"
+	a := request("test-token", "POST", "papers", body, 201)
+	request("test-token", "POST", "papers", body, 409)
+	request("", "GET", lookup, "", 401)
+	request("demo-token", "GET", lookup, "", 404)
+	b := request("demo-token", "POST", "papers", body, 201)
+	if a.UUID == b.UUID || a.Owner == b.Owner || a.PDFStorageKey != "" {
+		t.Fatal("expected independent copies with no client-supplied key")
+	}
+	for token, want := range map[string]string{"test-token": a.UUID, "demo-token": b.UUID} {
+		if got := request(token, "GET", lookup, "", 200); got.UUID != want {
+			t.Fatalf("lookup returned %q, want %q", got.UUID, want)
+		}
+	}
+	path := "papers/" + a.UUID
+	edit := `{"uuid":"` + a.UUID + `","doi":"10.1234/independent","title":"Changed","owner":{"external_id":"paper-owner"}}`
+	for _, method := range []string{"PUT", "DELETE"} {
+		request("", method, path, edit, 401)
+		request("demo-token", method, path, edit, 403)
+	}
+	const stack = "stacks/9e1a819a-24ab-47b6-be29-92b49325e4c2/papers/"
+	request("demo-token", "POST", stack+a.UUID, "", 403)
+	request("test-token", "POST", stack+a.UUID, "", 403)
+	request("demo-token", "POST", stack+b.UUID, "", 204)
+	if got := request("", "GET", path, "", 200); got.Title != a.Title || got.Owner != a.Owner || !got.UpdatedAt.Equal(a.UpdatedAt) {
+		t.Fatal("rejected update modified paper")
+	}
+	request("test-token", "DELETE", path, "", 204)
+	request("demo-token", "GET", lookup, "", 200)
 }
