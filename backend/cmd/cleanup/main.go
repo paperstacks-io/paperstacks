@@ -45,23 +45,17 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	var cutoff time.Time
-	if err := db.QueryRow(ctx, "SELECT statement_timestamp() - interval '30 days'").Scan(&cutoff); err != nil {
-		return fmt.Errorf("get retention cutoff: %w", err)
-	}
-	return cleanup(ctx, db, cutoff, store.DeletePrefix)
+	deletedBefore := time.Now().AddDate(0, 0, -30)
+	return cleanup(ctx, db, deletedBefore, store)
 }
 
-func cleanup(ctx context.Context, db *pgxpool.Pool, cutoff time.Time, deletePrefix func(context.Context, string) error) error {
+func cleanup(ctx context.Context, db *pgxpool.Pool, deletedBefore time.Time, store objectstorage.Store) error {
 	repo := papers.NewRepository(db)
 	var deleted, failed int
 	var after string
 	var paperErr error
-	deleteObjects := func(ctx context.Context, id string) error {
-		return deletePrefix(ctx, "papers/"+id+"/")
-	}
 	for {
-		ids, err := repo.ExpiredPaperIDs(ctx, cutoff, after)
+		ids, err := repo.ExpiredPaperIDs(ctx, deletedBefore, after)
 		if err != nil {
 			paperErr = fmt.Errorf("list expired papers: %w", err)
 			break
@@ -76,7 +70,7 @@ func cleanup(ctx context.Context, db *pgxpool.Pool, cutoff time.Time, deletePref
 			// Advance even on failure. Retry failed papers on the next run.
 			after = id
 			paperCtx, cancel := context.WithTimeout(ctx, time.Minute)
-			removed, err := repo.DeleteExpiredPaper(paperCtx, id, cutoff, deleteObjects)
+			removed, err := repo.DeleteExpiredPaper(paperCtx, id, deletedBefore, store)
 			cancel()
 			if err != nil {
 				failed++
@@ -89,7 +83,7 @@ func cleanup(ctx context.Context, db *pgxpool.Pool, cutoff time.Time, deletePref
 	if failed > 0 {
 		paperErr = errors.Join(paperErr, fmt.Errorf("%d paper deletions failed", failed))
 	}
-	count, stackErr := stacks.NewRepository(db).DeleteExpiredStacks(ctx, cutoff)
-	slog.Info("cleanup finished", "cutoff", cutoff, "papers_deleted", deleted, "papers_failed", failed, "stacks_deleted", count)
+	count, stackErr := stacks.NewRepository(db).DeleteExpiredStacks(ctx, deletedBefore)
+	slog.Info("cleanup finished", "cutoff", deletedBefore, "papers_deleted", deleted, "papers_failed", failed, "stacks_deleted", count)
 	return errors.Join(paperErr, stackErr)
 }

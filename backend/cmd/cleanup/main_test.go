@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 )
 
 // Only db/smoke-init.sh supplies this disposable database. Never fall back to DATABASE_URL.
@@ -45,32 +46,10 @@ func TestCleanup(t *testing.T) {
 		WITH a AS (INSERT INTO author (name_last) VALUES ('Shared') RETURNING key)
 		INSERT INTO paper_author (uuid_paper,key_author,position) SELECT uuid,a.key,1 FROM paper CROSS JOIN a`)
 
-	calls := 0
-	err = cleanup(ctx, db, cutoff, func(ctx context.Context, prefix string) error {
-		calls++
-		id := calls
-		if calls > 1 {
-			id++ // Paper 2 was restored after selection.
-		}
-		want := fmt.Sprintf("papers/00000000-0000-0000-0000-%012d/", id)
-		if prefix != want {
-			t.Fatalf("prefix %q, want %q", prefix, want)
-		}
-		if calls == 1 {
-			// A concurrent restore must not be able to lock the paper being purged.
-			var pgErr *pgconn.PgError
-			_, err := db.Exec(ctx, "SELECT 1 FROM paper WHERE uuid='00000000-0000-0000-0000-000000000001' FOR UPDATE NOWAIT")
-			if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
-				t.Fatalf("expected a row lock during storage deletion, got %v", err)
-			}
-			// Restore the next candidate before its lock is acquired.
-			exec("UPDATE paper SET deleted_at=NULL WHERE uuid='00000000-0000-0000-0000-000000000002'")
-			return errors.New("partial storage failure")
-		}
-		return nil
-	})
-	if err == nil || calls != 101 {
-		t.Fatalf("first pass: calls=%d err=%v", calls, err)
+	store := &cleanupStore{t: t, db: db}
+	err = cleanup(ctx, db, cutoff, store)
+	if err == nil || store.calls != 101 {
+		t.Fatalf("first pass: calls=%d err=%v", store.calls, err)
 	}
 	check := func(papers int) {
 		t.Helper()
@@ -85,21 +64,49 @@ func TestCleanup(t *testing.T) {
 		}
 	}
 	check(5)
-	retries := 0
 	for range 2 {
-		err := cleanup(ctx, db, cutoff, func(_ context.Context, prefix string) error {
-			retries++
-			if prefix != "papers/00000000-0000-0000-0000-000000000001/" {
-				t.Fatalf("unexpected retry %q", prefix)
-			}
-			return nil
-		})
+		err := cleanup(ctx, db, cutoff, store)
 		if err != nil {
 			t.Fatal(err)
 		}
 		check(4)
 	}
-	if retries != 1 {
+	if retries := store.calls - 101; retries != 1 {
 		t.Fatalf("got %d retries, want 1", retries)
 	}
+}
+
+type cleanupStore struct {
+	objectstorage.Store
+	t     *testing.T
+	db    *pgxpool.Pool
+	calls int
+}
+
+func (s *cleanupStore) DeletePrefix(ctx context.Context, prefix string) error {
+	s.calls++
+	id := s.calls
+	if s.calls > 101 {
+		id = 1
+	} else if s.calls > 1 {
+		id++ // Paper 2 was restored after selection.
+	}
+	want := fmt.Sprintf("papers/00000000-0000-0000-0000-%012d/", id)
+	if prefix != want {
+		s.t.Fatalf("prefix %q, want %q", prefix, want)
+	}
+	if s.calls == 1 {
+		// A concurrent restore must not be able to lock the paper being purged.
+		var pgErr *pgconn.PgError
+		_, err := s.db.Exec(ctx, "SELECT 1 FROM paper WHERE uuid='00000000-0000-0000-0000-000000000001' FOR UPDATE NOWAIT")
+		if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+			s.t.Fatalf("expected a row lock during storage deletion, got %v", err)
+		}
+		// Restore the next candidate before its lock is acquired.
+		if _, err := s.db.Exec(ctx, "UPDATE paper SET deleted_at=NULL WHERE uuid='00000000-0000-0000-0000-000000000002'"); err != nil {
+			s.t.Fatal(err)
+		}
+		return errors.New("partial storage failure")
+	}
+	return nil
 }

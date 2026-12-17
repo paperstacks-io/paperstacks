@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/paperstacks.io/paperstacks/internal/common/objectstorage"
 )
 
 // ExpiredPaperIDs returns a bounded page in UUID order. An empty cursor starts the scan.
@@ -24,7 +25,7 @@ func (r *Repository) ExpiredPaperIDs(ctx context.Context, cutoff time.Time, afte
 
 // DeleteExpiredPaper rechecks eligibility under a row lock before touching storage.
 // A failed transaction leaves the paper available for an idempotent retry.
-func (r *Repository) DeleteExpiredPaper(ctx context.Context, id string, cutoff time.Time, deleteObjects func(context.Context, string) error) (bool, error) {
+func (r *Repository) DeleteExpiredPaper(ctx context.Context, id string, cutoff time.Time, store objectstorage.Store) (bool, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -41,7 +42,7 @@ func (r *Repository) DeleteExpiredPaper(ctx context.Context, id string, cutoff t
 	if err != nil {
 		return false, fmt.Errorf("lock paper: %w", err)
 	}
-	if err := deleteObjects(ctx, lockedID); err != nil {
+	if err := store.DeletePrefix(ctx, "papers/"+lockedID+"/"); err != nil {
 		return false, fmt.Errorf("delete paper objects: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM public.paper_author WHERE uuid_paper=$1", id); err != nil {
