@@ -40,6 +40,10 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		return fmt.Errorf("cannot connect to database: %w", err)
+	}
+
 	store, err := objectstorage.NewS3Store(cfg.ObjectStorage, slog.Default())
 	if err != nil {
 		return err
