@@ -24,7 +24,7 @@ func main() {
 	err := run(ctx)
 	stop()
 	if err != nil {
-		slog.Error("cleanup failed", "error", err)
+		fmt.Fprintf(os.Stderr, "Cleanup failed: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -74,7 +74,7 @@ func cleanup(ctx context.Context, db *pgxpool.Pool, deletedBefore time.Time, sto
 			cancel()
 			if err != nil {
 				failed++
-				slog.Error("paper cleanup failed", "uuid", id, "error", err)
+				fmt.Fprintf(os.Stderr, "Failed to delete paper %s: %v\n", id, err)
 			} else if removed {
 				deleted++
 			}
@@ -84,6 +84,9 @@ func cleanup(ctx context.Context, db *pgxpool.Pool, deletedBefore time.Time, sto
 		paperErr = errors.Join(paperErr, fmt.Errorf("%d paper deletions failed", failed))
 	}
 	count, stackErr := stacks.NewRepository(db).DeleteExpiredStacks(ctx, deletedBefore)
-	slog.Info("cleanup finished", "cutoff", deletedBefore, "papers_deleted", deleted, "papers_failed", failed, "stacks_deleted", count)
+	fmt.Printf("Cleanup summary for items deleted before %s\n", deletedBefore.Format("2006-01-02 15:04:05 MST"))
+	fmt.Printf("  Papers deleted  %d\n", deleted)
+	fmt.Printf("  Papers failed   %d\n", failed)
+	fmt.Printf("  Stacks deleted  %d\n", count)
 	return errors.Join(paperErr, stackErr)
 }
