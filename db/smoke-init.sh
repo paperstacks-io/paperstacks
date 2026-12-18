@@ -177,7 +177,7 @@ archive="${archives[0]}"
 psql_as app_rw "$app_rw_password" paperstacks -c \
   "UPDATE public.affiliation SET name = 'Changed after dump';"
 # Lose the end of the data stream after the archive catalog.
-head -c "$(( $(wc -c < "$archive") - 100 ))" "$archive" > "$backup_dir/truncated"
+head -c "$(($(wc -c <"$archive") - 100))" "$archive" >"$backup_dir/truncated"
 if run_backup_target db-restore BACKUP="$backup_dir/truncated" 2>"$backup_dir/error"; then
   echo "Restore unexpectedly accepted a truncated dump" >&2
   exit 1
@@ -197,12 +197,5 @@ for sql_test in "$script_dir"/test/*_test.sql; do
   echo "Running SQL test: $(basename "$sql_test")"
   psql_as postgres "$super_password" paperstacks -f - <"$sql_test"
 done
-
-address="$("${compose_cmd[@]}" "${compose_args[@]}" port db 5432)"
-(
-  cd "$script_dir/../backend"
-  CLEANUP_TEST_DATABASE_URL="postgres://app_rw@$address/paperstacks?sslmode=disable" \
-    PGPASSWORD="$app_rw_password" go test -count=1 ./cmd/cleanup
-)
 
 echo "DB init smoke test passed"

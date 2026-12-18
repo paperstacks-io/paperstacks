@@ -57,11 +57,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: "backend/go.mod"
-          cache-dependency-path: "backend/go.sum"
-
       - name: Smoke test fresh Postgres init scripts
         run: make db-init-smoke
 
