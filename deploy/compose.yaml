@@ -41,19 +41,6 @@ services:
       timeout: 3s
       retries: 12
       start_period: 60s
-    entrypoint:
-      - /bin/sh
-      - /db/install-pg-cron.sh
-    command:
-      - postgres
-      - -c
-      - shared_preload_libraries=pg_cron
-      - -c
-      - cron.database_name=paperstacks
-      - -c
-      - cron.timezone=UTC
-      - -c
-      - cron.use_background_workers=on
     # set shared memory limit when using docker compose
     shm_size: 128mb
     networks:
@@ -61,12 +48,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
       - ../db/init-scripts:/docker-entrypoint-initdb.d:ro
-      - ../db/install-pg-cron.sh:/db/install-pg-cron.sh:ro
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_super_password
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
-      PG_CRON_VERSION: "1.6.8"
     secrets:
       - db_super_password
       - db_app_rw_password

@@ -77,30 +77,5 @@ WHERE s.uuid = '00000000-0000-0000-0000-000000000002'
   AND p.deleted_at IS NULL;
 
 -- ---------------------------------------------------------------------------
--- OPTIONAL PERMANENT CLEANUP / RETENTION
--- ---------------------------------------------------------------------------
--- PostgreSQL VACUUM/autovacuum does NOT remove rows merely because deleted_at
--- is set. The rows are still live tuples. A scheduled application job,
--- system cron/Kubernetes CronJob, or an installed scheduling extension such as
--- pg_cron is needed to issue the final DELETE after the chosen retention time.
---
--- Example: permanently delete stacks that have been soft-deleted for 30 days.
--- stack_paper rows are removed through the existing ON DELETE CASCADE FK.
---
--- DELETE FROM public.stack
--- WHERE deleted_at < now() - interval '30 days';
---
--- For papers, paper_author currently uses ON DELETE RESTRICT. Therefore those
--- associations must be removed before the final paper DELETE. stack_paper,
--- and metadata are already configured with ON DELETE CASCADE. The PDF storage key is
--- stored directly on paper and is removed with the row.
---
--- BEGIN;
--- DELETE FROM public.paper_author AS pa
--- USING public.paper AS p
--- WHERE pa.uuid_paper = p.uuid
---   AND p.deleted_at < now() - interval '30 days';
---
--- DELETE FROM public.paper
--- WHERE deleted_at < now() - interval '30 days';
--- COMMIT;
+-- Run the Go cleanup command for permanent deletion after 30 days.
+-- Direct SQL deletion would leave paper objects in storage.

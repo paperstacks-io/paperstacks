@@ -73,7 +73,9 @@ psql_as() {
 }
 
 select_compose_command
-compose_args=(--project-name "$compose_project" --file "$compose_file")
+# Expose only this disposable database on a random loopback port.
+printf 'services:\n  db:\n    ports: ["127.0.0.1::5432"]\n' >"$backup_dir/ports.yaml"
+compose_args=(--project-name "$compose_project" --file "$compose_file" --file "$backup_dir/ports.yaml")
 
 make -s -C "$script_dir/.." secrets
 super_password="$(<"$secrets_dir/db_super_password.txt")"
@@ -175,7 +177,7 @@ archive="${archives[0]}"
 psql_as app_rw "$app_rw_password" paperstacks -c \
   "UPDATE public.affiliation SET name = 'Changed after dump';"
 # Lose the end of the data stream after the archive catalog.
-head -c "$(( $(wc -c < "$archive") - 100 ))" "$archive" > "$backup_dir/truncated"
+head -c "$(($(wc -c <"$archive") - 100))" "$archive" >"$backup_dir/truncated"
 if run_backup_target db-restore BACKUP="$backup_dir/truncated" 2>"$backup_dir/error"; then
   echo "Restore unexpectedly accepted a truncated dump" >&2
   exit 1
