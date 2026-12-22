@@ -75,7 +75,7 @@ func handleSidebarStacks(
 			Query:    "",
 			SortBy:   "name",
 			Page:     1,
-			PageSize: 50,
+			PageSize: 100,
 		}
 		result, err := stackService.SearchByOwner(r.Context(), session.UserID, opts)
 		if err != nil {

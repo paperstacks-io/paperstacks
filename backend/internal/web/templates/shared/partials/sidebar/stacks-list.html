@@ -31,4 +31,8 @@
     <span class="badge badge-xs">{{ len .Papers }}</span>
   </a>
 </li>
+{{ end }} {{ if gt .Total .PageSize}}
+<div class="text-center">
+  <span>Limited to first {{ .PageSize }} stacks</span>
+</div>
 {{ end }} {{ end }}
